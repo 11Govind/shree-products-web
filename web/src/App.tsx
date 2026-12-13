@@ -6,13 +6,14 @@ import { useEffect, useMemo, useState } from "react";
 import { formatRupees, quote, type PricedLine } from "../../shared/pricing";
 import { fetchCatalogue, type Catalogue } from "./api";
 import { BrandMark } from "./BrandMark";
-
-type Cart = Record<string, number>;
+import { loadCart, saveCart, type Cart } from "./cartStorage";
 
 export function App() {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [cart, setCart] = useState<Cart>({});
+  const [cart, setCart] = useState<Cart>(loadCart);
+
+  useEffect(() => saveCart(cart), [cart]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -24,8 +25,8 @@ export function App() {
     return () => controller.abort();
   }, []);
 
-  const active = catalogue?.products.filter((p) => p.status === "active") ?? [];
-  const comingSoon = catalogue?.products.filter((p) => p.status === "coming_soon") ?? [];
+  const active = useMemo(() => catalogue?.products.filter((p) => p.status === "active") ?? [], [catalogue]);
+  const comingSoon = useMemo(() => catalogue?.products.filter((p) => p.status === "coming_soon") ?? [], [catalogue]);
 
   const summary = useMemo(() => {
     if (!catalogue) return null;

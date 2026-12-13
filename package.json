@@ -15,14 +15,19 @@
     "typecheck": "tsc -p web/tsconfig.json --noEmit && tsc -p worker/tsconfig.json --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
-    "snapshot:live": "node scripts/snapshot-live-site.mjs"
+    "snapshot:live": "node scripts/snapshot-live-site.mjs",
+    "db:reset:local": "node -e \"require('fs').rmSync('.wrangler/state',{recursive:true,force:true})\" && wrangler d1 migrations apply shree-products --local",
+    "test:e2e": "playwright test",
+    "test:all": "npm run check && npm run test:e2e"
   },
   "dependencies": {
+    "@fontsource-variable/anek-latin": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

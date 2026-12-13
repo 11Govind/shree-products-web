@@ -7,3 +7,5 @@ web/dist/
 .env.*
 *.log
 .DS_Store
+qa/playwright-report/
+qa/playwright-artifacts/
