@@ -1,0 +1,38 @@
+
+> shree-products-web@0.1.0 check
+> npm run typecheck && npm test && npm run build
+
+
+> shree-products-web@0.1.0 typecheck
+> tsc -p web/tsconfig.json --noEmit && tsc -p worker/tsconfig.json --noEmit
+
+
+> shree-products-web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/claude/shree-products-web
+
+
+ Test Files  3 passed (3)
+      Tests  27 passed (27)
+   Start at  13:17:39
+   Duration  377ms (tests 37%, import 34%, transform 18%, worker 11%)
+
+
+> shree-products-web@0.1.0 build
+> vite build --config web/vite.config.ts
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 21 modules transformed.
+rendering chunks...
+computing gzip size...
+web/dist/index.html                                                 0.84 kB │ gzip:  0.47 kB
+web/dist/assets/anek-latin-vietnamese-wght-normal-DzXCloSq.woff2   11.62 kB
+web/dist/assets/anek-latin-latin-ext-wght-normal-CzxqaSOW.woff2    36.49 kB
+web/dist/assets/anek-latin-latin-wght-normal-DZcssQ26.woff2        44.79 kB
+web/dist/assets/index-BEx3gpNS.css                                  2.72 kB │ gzip:  1.18 kB
+web/dist/assets/index-Bl0vo1r1.js                                 229.67 kB │ gzip: 73.16 kB
+
+✓ built in 129ms

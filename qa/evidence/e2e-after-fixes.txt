@@ -1,0 +1,75 @@
+[WebServer] ▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+[WebServer] 
+[WebServer] 
+[WebServer] ▲ [WARNING] USE `cf`, THE CLOUDFLARE CLI
+[WebServer] 
+[WebServer]   `cf` 1.0 is now Cloudflare's recommended default CLI.
+[WebServer]   Use it alongside Wrangler for account and platform resource tasks, and find commands in plain language.
+[WebServer]   For Workers, `cf` offers typed configuration and reusable builds.
+[WebServer]   
+[WebServer]   Global install (`npm install -g cf@latest`) or read-only migration preview (`npx cf migrate --dry-run`).
+[WebServer]   Each option requires explicit user approval before running or installing `cf` or changing the project.
+[WebServer]   Read the docs at https://developers.cloudflare.com/cf/
+[WebServer]   Set WRANGLER_HIDE_BANNER=true to hide the Wrangler banner.
+[WebServer] 
+[WebServer] 
+[WebServer] ▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+[WebServer] 
+[WebServer] 
+[WebServer] ▲ [WARNING] USE `cf`, THE CLOUDFLARE CLI
+[WebServer] 
+[WebServer]   `cf` 1.0 is now Cloudflare's recommended default CLI.
+[WebServer]   Use it alongside Wrangler for account and platform resource tasks, and find commands in plain language.
+[WebServer]   For Workers, `cf` offers typed configuration and reusable builds.
+[WebServer]   
+[WebServer]   Global install (`npm install -g cf@latest`) or read-only migration preview (`npx cf migrate --dry-run`).
+[WebServer]   Each option requires explicit user approval before running or installing `cf` or changing the project.
+[WebServer]   Read the docs at https://developers.cloudflare.com/cf/
+[WebServer]   Set WRANGLER_HIDE_BANNER=true to hide the Wrangler banner.
+[WebServer] 
+[WebServer] 
+
+Running 40 tests using 1 worker
+
+  ✓   1 [api] › e2e/api.spec.ts:9:3 › catalogue › API-01 health check (43ms)
+  ✓   2 [api] › e2e/api.spec.ts:15:3 › catalogue › API-02 lists the four fruits with published prices and packs (30ms)
+  ✓   3 [api] › e2e/api.spec.ts:34:3 › catalogue › API-03 coming-soon items are listed without anything to buy (21ms)
+  ✓   4 [api] › e2e/api.spec.ts:41:3 › catalogue › API-04 HEAD on a GET endpoint succeeds (15ms)
+  ✓   5 [api] › e2e/api.spec.ts:48:3 › cart quote › API-10 example cart from the designs: 2 banana + 1 pineapple = ₹480 (31ms)
+  ✓   6 [api] › e2e/api.spec.ts:54:3 › cart quote › API-11 one of each = ₹530 with free delivery (19ms)
+  ✓   7 [api] › e2e/api.spec.ts:61:3 › cart quote › API-12 prices sent by the browser are ignored (26ms)
+  ✓   8 [api] › e2e/api.spec.ts:67:3 › cart quote › API-13 empty cart has no delivery charge (15ms)
+  ✓   9 [api] › e2e/api.spec.ts:80:5 › cart quote › API-14 rejects unknown sku with 400 (14ms)
+  ✓  10 [api] › e2e/api.spec.ts:80:5 › cart quote › API-15 rejects SQL-like sku with 400 (18ms)
+  ✓  11 [api] › e2e/api.spec.ts:80:5 › cart quote › API-16 rejects more than 20 packs with 400 (11ms)
+  ✓  12 [api] › e2e/api.spec.ts:80:5 › cart quote › API-17 rejects negative quantity with 400 (14ms)
+  ✓  13 [api] › e2e/api.spec.ts:80:5 › cart quote › API-18 rejects fractional quantity with 400 (12ms)
+  ✓  14 [api] › e2e/api.spec.ts:80:5 › cart quote › API-19 rejects lines not an array with 400 (18ms)
+  ✓  15 [api] › e2e/api.spec.ts:87:3 › cart quote › API-20 rejects invalid JSON with 400 (11ms)
+  ✓  16 [api] › e2e/api.spec.ts:92:3 › cart quote › API-21 rejects bodies over 8 KB with 413 (14ms)
+  ✓  17 [api] › e2e/api.spec.ts:97:3 › cart quote › API-22 wrong method gets 405 with an Allow header (12ms)
+  ✓  18 [api] › e2e/api.spec.ts:103:3 › cart quote › API-23 unknown API path gets 404 JSON (12ms)
+  ✓  19 [api] › e2e/api.spec.ts:111:3 › headers and static files › SEC-01 pages carry the same security headers as the live site (16ms)
+  ✓  20 [api] › e2e/api.spec.ts:121:3 › headers and static files › SEC-02 API responses are not readable cross-origin (no CORS header) (15ms)
+  ✓  21 [api] › e2e/api.spec.ts:126:3 › headers and static files › SEC-03 API responses carry nosniff and frame protection (20ms)
+  ✓  22 [api] › e2e/api.spec.ts:132:3 › headers and static files › SEO-01 a missing static file returns 404, not the app page (19ms)
+  ✓  23 [api] › e2e/api.spec.ts:137:3 › headers and static files › SEO-02 robots.txt is served as text and blocks indexing before go-live (12ms)
+  ✓  24 [api] › e2e/api.spec.ts:144:3 › headers and static files › SEO-03 app routes still load the app, with security headers (15ms)
+  ✓  25 [api] › e2e/api.spec.ts:153:3 › headers and static files › SEO-04 the CSP in _headers and in the Worker are identical (19ms)
+  ✓  26 [mobile-390] › e2e/shop.spec.ts:13:1 › UI-01 shows all four fruits with ingredients, pack and price (537ms)
+  ✓  27 [mobile-390] › e2e/shop.spec.ts:25:1 › UI-02 lists coming-soon fruit without buy buttons (445ms)
+  ✓  28 [mobile-390] › e2e/shop.spec.ts:31:1 › UI-03 adding and removing packs updates totals and the free-delivery nudge (921ms)
+  ✓  29 [mobile-390] › e2e/shop.spec.ts:52:1 › UI-04 quantity cannot go below 0 or above 20 (1.4s)
+  ✓  30 [mobile-390] › e2e/shop.spec.ts:59:1 › UI-05 the cart survives a page refresh (639ms)
+  ✓  31 [mobile-390] › e2e/shop.spec.ts:67:1 › UI-06 the cart can be used with the keyboard alone (446ms)
+  ✓  32 [mobile-390] › e2e/shop.spec.ts:74:1 › UI-07 a failed product request shows an error instead of an empty shop (522ms)
+  ✓  33 [mobile-390] › e2e/shop.spec.ts:80:1 › UI-08 no console errors on load (539ms)
+  ✓  34 [layout] › e2e/layout.spec.ts:13:3 › LAY-360x800 no sideways scrolling, 44 px touch targets, screenshot (538ms)
+  ✓  35 [layout] › e2e/layout.spec.ts:13:3 › LAY-390x844 no sideways scrolling, 44 px touch targets, screenshot (460ms)
+  ✓  36 [layout] › e2e/layout.spec.ts:13:3 › LAY-412x915 no sideways scrolling, 44 px touch targets, screenshot (427ms)
+  ✓  37 [layout] › e2e/layout.spec.ts:13:3 › LAY-768x1024 no sideways scrolling, 44 px touch targets, screenshot (422ms)
+  ✓  38 [layout] › e2e/layout.spec.ts:13:3 › LAY-1366x768 no sideways scrolling, 44 px touch targets, screenshot (525ms)
+  ✓  39 [layout] › e2e/layout.spec.ts:32:1 › A11Y-01 one h1, language set, every button has an accessible name (400ms)
+  ✓  40 [layout] › e2e/layout.spec.ts:43:1 › A11Y-02 focus is visible on the quantity buttons (434ms)
+
+  40 passed (15.8s)

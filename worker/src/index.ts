@@ -31,8 +31,32 @@ interface CatalogueRow {
 const API_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
   "referrer-policy": "strict-origin-when-cross-origin",
 };
+
+/** Largest request body the API accepts. A full cart is well under 2 KB. */
+const MAX_BODY_BYTES = 8 * 1024;
+
+class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+/** Reads a JSON body, refusing anything over MAX_BODY_BYTES before parsing it. */
+async function readJson(request: Request): Promise<unknown> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY_BYTES) throw new HttpError(413, "Request is too large.");
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) throw new HttpError(413, "Request is too large.");
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new HttpError(400, "Body must be JSON.");
+  }
+}
 
 function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...API_HEADERS, ...extra } });
@@ -99,13 +123,7 @@ async function listProducts(env: Env): Promise<Response> {
 }
 
 async function cartQuote(request: Request, env: Env): Promise<Response> {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: "Body must be JSON." }, 400);
-  }
-  const parsed = parseQuoteRequest(body);
+  const parsed = parseQuoteRequest(await readJson(request));
   if (!parsed.ok) return json({ error: parsed.error }, 400);
 
   const { results } = await env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>();
@@ -128,19 +146,67 @@ async function cartQuote(request: Request, env: Env): Promise<Response> {
   return json(quote(lines, cheapest, await deliverySettings(env.DB)), 200, { "cache-control": "no-store" });
 }
 
+// The same headers web/public/_headers sets on static files, for the app
+// shell when it is served by the Worker for a page route.
+const PAGE_HEADERS: Record<string, string> = {
+  "content-security-policy":
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://www.instagram.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+};
+
+function withPageHeaders(response: Response): Response {
+  const out = new Response(response.body, response);
+  for (const [k, v] of Object.entries(PAGE_HEADERS)) out.headers.set(k, v);
+  return out;
+}
+
+type Handler = (request: Request, env: Env) => Promise<Response>;
+
+// Route table: path -> method -> handler. HEAD is answered for every GET route.
+const ROUTES: Record<string, Record<string, Handler>> = {
+  "/api/health": { GET: async () => json({ ok: true }, 200, { "cache-control": "no-store" }) },
+  "/api/products": { GET: (_request, env) => listProducts(env) },
+  "/api/cart/quote": { POST: cartQuote },
+};
+
+// A request for a missing file (anything with an extension, e.g. /robots.txt
+// or a font) must get a real 404, not the app's index.html.
+const LOOKS_LIKE_FILE = /\/[^/]+\.[A-Za-z0-9]{1,8}$/;
+
+async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
+  const methods = ROUTES[url.pathname];
+  if (!methods) return json({ error: "Not found." }, 404);
+  const method = request.method === "HEAD" && methods.GET ? "GET" : request.method;
+  const handler = methods[method];
+  if (!handler) {
+    const allow = Object.keys(methods).flatMap((m) => (m === "GET" ? ["GET", "HEAD"] : [m])).join(", ");
+    return json({ error: "Method not allowed." }, 405, { allow });
+  }
+  const response = await handler(request, env);
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith("/api/")) {
+      // Only reached when no static file matched the path.
+      if (LOOKS_LIKE_FILE.test(url.pathname)) {
+        return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+      }
+      // Page routes such as /shop/dried-papaya load the single-page app.
+      const app = await env.ASSETS.fetch(new Request(new URL("/", url), { headers: request.headers }));
+      return withPageHeaders(app);
+    }
 
     try {
-      if (url.pathname === "/api/health" && request.method === "GET") {
-        return json({ ok: true }, 200, { "cache-control": "no-store" });
-      }
-      if (url.pathname === "/api/products" && request.method === "GET") return await listProducts(env);
-      if (url.pathname === "/api/cart/quote" && request.method === "POST") return await cartQuote(request, env);
-      return json({ error: "Not found." }, 404);
+      return await handleApi(request, env, url);
     } catch (error) {
+      if (error instanceof HttpError) return json({ error: error.message }, error.status);
       console.error("api_error", url.pathname, error instanceof Error ? error.message : String(error));
       return json({ error: "Something went wrong. Please try again." }, 500);
     }
