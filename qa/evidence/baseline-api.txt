@@ -1,0 +1,56 @@
+### Headers on / (static)
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Cache-Control: public, max-age=0, must-revalidate
+
+### Headers on /api/products
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+referrer-policy: strict-origin-when-cross-origin
+x-content-type-options: nosniff
+
+### GET /api/cart/quote (wrong method)
+{"error":"Not found."} 404
+### Invalid JSON
+{"error":"Body must be JSON."} 400
+### Empty lines
+{"lines":[],"packs":0,"subtotalPaise":0,"delivery":{"kind":"none"},"totalPaise":0,"nudge":""} 200
+### SQL-like sku
+{"error":"Each line needs a valid sku."} 400
+### Unknown sku
+{"error":"Not available: banana-1kg"} 400
+### Quantity 21
+{"error":"At most 20 packs of one kind per order."} 400
+### 2 MB body
+itPricePaise":12000,"quantity":1,"amountPaise":12000}],"packs":1,"subtotalPaise":12000,"delivery":{"kind":"fee","amountPaise":8000},"totalPaise":20000,"nudge":"3 more packs and delivery is free."} 200
+### One of each (expect 53000, free)
+53000 {'kind': 'free'} ''
+
+### robots.txt
+assets/index-u1K07bsY.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
+ 200 text/html; charset=utf-8
+### sitemap.xml
+200 text/html; charset=utf-8
+### Missing font file
+200 text/html; charset=utf-8
+### Unknown API path
+{"error":"Not found."} 404
+### Timing x5 /api/products
+0.006497s
+0.005429s
+0.004554s
+0.004575s
+0.004989s
+
+### Timing x5 /api/cart/quote
+0.006688s
+0.005376s
+0.004886s
+0.006855s
+0.005299s
+

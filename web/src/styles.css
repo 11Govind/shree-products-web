@@ -1,13 +1,6 @@
 /* Brand tokens from the current site (index-BVNvU_mU.css). */
-@font-face {
-  font-family: "Anek Latin";
-  font-style: normal;
-  font-weight: 100 800;
-  font-stretch: 75% 125%;
-  font-display: swap;
-  /* Copied into web/public/fonts/ from legacy/site/fonts/ after `npm run snapshot:live`. */
-  src: url("/fonts/anek-latin.woff2") format("woff2");
-}
+/* Anek Latin (OFL) is bundled from @fontsource-variable/anek-latin in main.tsx;
+   its latin-ext file includes the ₹ sign. */
 
 :root {
   --paper: #fff;
@@ -20,7 +13,7 @@
   --pineapple: #f2b134;
   --papaya: #f0532d;
   --chikku: #7a4b2e;
-  --font: "Anek Latin", system-ui, sans-serif;
+  --font: "Anek Latin Variable", "Anek Latin", system-ui, sans-serif;
   --gutter: 20px;
 }
 

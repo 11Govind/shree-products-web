@@ -34,10 +34,15 @@ npm install
 npm run snapshot:live        # once: save the current site into legacy/ and commit it
 npm run db:migrate:local     # create the local database with the four fruits
 npm run dev                  # build the frontend and start the Worker at http://localhost:8787
-npm run check                # typecheck, tests and build (same as CI)
+npm run check                # typecheck, unit tests and build
+npm run test:e2e             # browser + API tests against a local Worker and D1
 ```
 
 During frontend work, `npm run dev:web` gives hot reload and forwards `/api` to a running `wrangler dev`.
+
+## Quality reports
+
+QA_TEST_PLAN.md, QA_TEST_RESULTS.md, QA_BUG_REPORT.md, SECURITY_REPORT.md, PERFORMANCE_REPORT.md, REGRESSION_REPORT.md, PRODUCTION_READINESS.md and TEST_EXECUTION_GUIDE.md, with raw evidence in `qa/evidence/`.
 
 ## API (phase 0)
 
@@ -45,7 +50,7 @@ During frontend work, `npm run dev:web` gives hot reload and forwards `/api` to 
 | --- | --- | --- |
 | GET | `/api/health` | Liveness check |
 | GET | `/api/products` | Active and coming-soon products with packs, prices, stock status and the delivery rule |
-| POST | `/api/cart/quote` | Re-prices a cart on the server from the database. Prices sent by the browser are ignored |
+| POST | `/api/cart/quote` | Re-prices a cart on the server from the database. Prices sent by the browser are ignored. Bodies over 8 KB get 413 |
 
 The full endpoint plan (checkout, orders, tracking, reviews, admin) is in the architecture assessment.
 
