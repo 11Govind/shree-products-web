@@ -1,0 +1,33 @@
+{
+  // One Worker serves the React build as static assets and the API under /api.
+  // Nothing here is deployed until the owner connects a Cloudflare account.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shree-products-web",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shree-products",
+      // Replace with the id from `wrangler d1 create shree-products`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "r2_buckets": [
+    {
+      "binding": "IMAGES",
+      "bucket_name": "shree-products-images"
+    }
+  ]
+}
