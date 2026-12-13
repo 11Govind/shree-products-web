@@ -1,0 +1,54 @@
+/* Brand tokens from the current site (index-BVNvU_mU.css). */
+@font-face {
+  font-family: "Anek Latin";
+  font-style: normal;
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  /* Copied into web/public/fonts/ from legacy/site/fonts/ after `npm run snapshot:live`. */
+  src: url("/fonts/anek-latin.woff2") format("woff2");
+}
+
+:root {
+  --paper: #fff;
+  --tint: #f4eed8;
+  --ink: #14251b;
+  --ink-2: #44554a;
+  --line: #d3dad5;
+  --green: #0a7a34;
+  --banana: #f3d36b;
+  --pineapple: #f2b134;
+  --papaya: #f0532d;
+  --chikku: #7a4b2e;
+  --font: "Anek Latin", system-ui, sans-serif;
+  --gutter: 20px;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.45; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+
+.bar { display: flex; align-items: center; height: 60px; padding: 0 var(--gutter); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; font-size: 19px; }
+.wrap { max-width: 960px; margin: 0 auto; padding: 24px var(--gutter) 64px; }
+h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.05; font-weight: 500; margin: 8px 0 8px; }
+.lede { color: var(--ink-2); }
+
+.fruits { list-style: none; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.fruit { border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.fruit h2 { font-size: 20px; margin: 0 0 6px; font-weight: 600; }
+.ingredients { color: var(--ink-2); margin: 0 0 8px; }
+.price { font-weight: 600; margin: 0 0 12px; }
+
+.stepper { display: inline-flex; align-items: center; background: var(--ink); color: #fff; border-radius: 8px; }
+.stepper button { width: 44px; height: 44px; border: 0; background: none; color: inherit; font: inherit; font-size: 22px; cursor: pointer; }
+.stepper output { min-width: 24px; text-align: center; font-weight: 600; }
+
+.summary { margin-top: 24px; background: var(--tint); border-radius: 10px; padding: 16px; }
+.summary p { margin: 4px 0; }
+.summary .total { font-weight: 600; font-size: 20px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
