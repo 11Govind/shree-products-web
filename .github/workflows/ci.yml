@@ -24,7 +24,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Apply migrations to a throwaway local database
-        run: npx wrangler d1 migrations apply shree-products --local
+        run: npx wrangler d1 migrations apply shree-products-preview --local
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Browser and API tests (local Worker + local D1)

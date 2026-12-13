@@ -8,6 +8,8 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  # Pre-launch: keep search engines out of the preview. Remove at go-live.
+  X-Robots-Tag: noindex, nofollow
 
 # Hashed build files never change, so browsers can keep them for a year.
 /assets/*

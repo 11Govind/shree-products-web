@@ -54,13 +54,22 @@ QA_TEST_PLAN.md, QA_TEST_RESULTS.md, QA_BUG_REPORT.md, SECURITY_REPORT.md, PERFO
 
 The full endpoint plan (checkout, orders, tracking, reviews, admin) is in the architecture assessment.
 
-## Before the first deploy
+## Preview deployment
 
-1. A Cloudflare account in the business's name.
-2. `npx wrangler d1 create shree-products` and put the returned id in `wrangler.jsonc`.
-3. `npx wrangler r2 bucket create shree-products-images`.
-4. `npx wrangler d1 migrations apply shree-products --remote`.
-5. Deploy to a `*.workers.dev` preview first. The custom domain moves only after the owner approves.
+The store deploys to a private preview address, `https://shree-products-preview.<your-subdomain>.workers.dev`. It never replaces or changes the live site on shree-products.com:
+
+- The Worker has no routes or custom domain. `scripts/check-preview-only.mjs` stops any deploy if one is added.
+- The preview database is a separate D1 database, `shree-products-preview`.
+- Search engines are blocked (`noindex` header, `robots.txt`).
+
+`.github/workflows/deploy-preview.yml` deploys on every merge to `main` (or by hand from the Actions tab) once two repository secrets exist:
+
+| Secret | Where to get it |
+| --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard → Workers & Pages → Account ID (right-hand side) |
+| `CLOUDFLARE_API_TOKEN` | My Profile → API Tokens → Create Token → Custom token with **Account → Workers Scripts: Edit**, **Account → D1: Edit**, **Account → Account Settings: Read**, limited to your account. No zone or Pages permissions. |
+
+On the first run it creates the D1 database and loads the catalogue. Going live on shree-products.com is a separate, later step that needs explicit approval.
 
 Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignored.
 

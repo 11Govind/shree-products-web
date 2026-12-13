@@ -8,7 +8,6 @@ import { parseQuoteRequest } from "./validate";
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
-  IMAGES: R2Bucket;
 }
 
 interface CatalogueRow {
@@ -156,6 +155,8 @@ const PAGE_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  // Pre-launch: keep search engines out of the preview. Remove at go-live.
+  "x-robots-tag": "noindex, nofollow",
 };
 
 function withPageHeaders(response: Response): Response {
