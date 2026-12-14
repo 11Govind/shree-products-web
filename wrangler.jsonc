@@ -1,8 +1,13 @@
 {
   // One Worker serves the React build as static assets and the API under /api.
-  // Nothing here is deployed until the owner connects a Cloudflare account.
+  //
+  // PREVIEW ONLY. This Worker is reachable only at its *.workers.dev address.
+  // It has no "routes" or custom domains, so it cannot replace or change the
+  // live site on shree-products.com. scripts/check-preview-only.mjs fails the
+  // deploy if routes or a custom domain are ever added here.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "shree-products-web",
+  "name": "shree-products-preview",
+  "workers_dev": true,
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
@@ -10,24 +15,22 @@
   "assets": {
     "directory": "./web/dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    // "none": requests that match no file reach the Worker, which serves the
+    // app for page routes and a real 404 for missing files.
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*"]
   },
 
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "shree-products",
-      // Replace with the id from `wrangler d1 create shree-products`.
+      "database_name": "shree-products-preview",
+      // Filled in at deploy time by scripts/ensure-d1.mjs (creates the database on first deploy).
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
-  ],
-
-  "r2_buckets": [
-    {
-      "binding": "IMAGES",
-      "bucket_name": "shree-products-images"
-    }
   ]
+
+  // R2 (photos) is added in the phase that first uploads images.
+
 }
