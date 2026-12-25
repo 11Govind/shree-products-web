@@ -170,3 +170,21 @@ test("ADM-24 the owner can change the phone and address until the parcel is sent
   for (const [from, to] of [["pending", "paid"], ["paid", "shipped"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
   expect((await change(customer)).status()).toBe(409);
 });
+
+test("ORD-22 from payment onwards nobody can cancel: not the customer, and not the owner", async ({ request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  const move = (from: string, to: string) => request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  const steps = ["pending", "paid", "processing", "shipped", "delivered"];
+  for (let i = 1; i < steps.length; i++) {
+    const status = steps[i]!;
+    expect((await move(steps[i - 1]!, status)).status()).toBe(200);
+    expect((await request.post("/api/orders/cancel", { data: { code: o.code, ...track } })).status(), `customer, ${status}`).toBe(409);
+    expect((await move(status, "cancelled")).status(), `owner, ${status}`).toBe(400);
+    const now = await (await request.post("/api/orders/track", { data: { code: o.code, ...track } })).json();
+    expect(now, status).toMatchObject({ canCancel: false, order: { status } });
+  }
+  // Undoing back to unpaid does not let the customer cancel again.
+  for (const [from, to] of [["delivered", "shipped"], ["shipped", "processing"], ["processing", "paid"], ["paid", "pending"]]) await move(from!, to!);
+  expect((await request.post("/api/orders/cancel", { data: { code: o.code, ...track } })).status()).toBe(409);
+});

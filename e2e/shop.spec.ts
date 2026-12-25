@@ -516,3 +516,25 @@ test("UI-40 the order number can be copied, also where the browser does not allo
   await expect(page.getByRole("status")).toHaveText("Selected. Now choose Copy.");
   expect(await page.evaluate(() => getSelection()!.toString())).toBe(o.code);
 });
+
+test("UI-41 a tracking page left open cannot cancel an order that is being packed", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  await page.getByRole("button", { name: "Cancel this order" }).click();
+  for (const [from, to] of [["pending", "paid"], ["paid", "processing"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await page.getByRole("button", { name: "Yes, cancel it" }).click();
+  await expect(page.getByRole("heading", { name: "Being packed" })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("can't be cancelled here");
+  await expect(page.getByRole("button", { name: "Cancel this order" })).toHaveCount(0);
+
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await page.goto(`/admin/orders/${o.code}`);
+  await expect(page.getByRole("button", { name: "Mark as shipped" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
+});
