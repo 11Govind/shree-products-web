@@ -11,15 +11,13 @@ export interface Photo {
   kind: "bowl" | "pouch" | "still";
 }
 
-const STILLS: Record<"ripe" | "cut" | "trays" | "dryer", Photo> = {
-  ripe: { file: "made-ripe", kind: "still", alt: "A bunch of bananas on a steel table, a gloved hand holding one hand of bananas" },
+const STILLS: Record<"cut" | "trays" | "dryer", Photo> = {
   cut: { file: "made-cut", kind: "still", alt: "A gloved hand slicing a peeled banana with a knife on a steel table" },
   trays: { file: "made-trays", kind: "still", alt: "Banana slices laid out across a perforated steel tray" },
   dryer: { file: "made-dryer", kind: "still", alt: "A gloved hand closing the door of a steel electric dehydrator" },
 };
 
 export const STEPS = [
-  { photo: STILLS.ripe, title: "Bought ripe", text: "We buy the fruit ripe, from growers we know personally." },
   { photo: STILLS.cut, title: "Cut by hand", text: "Every piece is sliced by hand in our own small unit in Honnavar." },
   { photo: STILLS.trays, title: "Laid on trays", text: "The slices are laid out on trays, ready for drying." },
   { photo: STILLS.dryer, title: "Dried", text: "The trays go into an electric dehydrator in the same unit." },

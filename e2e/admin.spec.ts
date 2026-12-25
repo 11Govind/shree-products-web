@@ -25,9 +25,11 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   const wa = page.getByRole("link", { name: "Message on WhatsApp" });
   await expect(wa).toHaveAttribute("href", /wa\.me\/919876543210/);
 
+  await page.getByLabel("Private note").fill("Typed before confirming");
   await page.getByRole("button", { name: "Confirm order" }).click();
   await expect(page.getByRole("status")).toContainText("Order confirmed.");
   await expect(page.getByText("Awaiting payment")).toBeVisible();
+  await expect(page.getByLabel("Private note")).toHaveValue("Typed before confirming");
   expect(decodeURIComponent((await wa.getAttribute("href"))!)).toContain(`Order ${o.code} is confirmed`);
   await page.getByLabel("UPI payment reference").fill("UTR9");
   await page.getByLabel("Private note").fill("Call after 6pm");

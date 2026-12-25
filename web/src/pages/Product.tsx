@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { Pack } from "../../../shared/catalogue";
 import { BRAND, FSSAI } from "../../../shared/facts";
 import { formatRupees } from "../../../shared/pricing";
 import { PHOTOS } from "../content";
@@ -6,7 +7,7 @@ import { count } from "../count";
 import { DiscoveryPack, fruitColour, KannadaName, LoadState, Picture, Quantity, ReviewList, SugarNote, Thumb, WhatsApp } from "../parts";
 import { useReviews } from "../reviews";
 import { Link, usePageTitle } from "../router";
-import { packCount, useShop, type Pack } from "../shop";
+import { packCount, useShop } from "../shop";
 import { NotFound } from "./NotFound";
 
 function Gallery({ slug }: { slug: string }) {

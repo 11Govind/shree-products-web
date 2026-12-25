@@ -1,5 +1,5 @@
-/* The look comes from the Shree Phalamruta pouch: deep leaf green, sun yellow
-   and round, friendly lettering. Each fruit has one solid colour. */
+/* The look comes from the Shree Phalamruta pouch: deep leaf green, the buttery
+   yellow of its label, a brighter yellow for buttons, and round lettering. Each fruit has one solid colour. */
 @font-face { font-family: "Baloo Tamma 2"; src: url("/fonts/baloo-latin.woff2") format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2027, U+2190-2193, U+2212, U+2605-2606; }
 @font-face { font-family: "Baloo Tamma 2"; src: url("/fonts/baloo-rupee.woff2") format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+20B9; }
 @font-face { font-family: "Baloo Tamma 2"; src: url("/fonts/baloo-kannada.woff2") format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+0C80-0CFF, U+200C-200D; }
@@ -7,7 +7,7 @@
 @font-face { font-family: "Anek Latin"; src: url("/fonts/anek-rupee.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+20B9; }
 
 :root {
-  --leaf: #123f26; --leaf-2: #1c5736; --sun: #f7d34a; --sun-2: #ffe27a;
+  --leaf: #123f26; --leaf-2: #1c5736; --sun: #f7d34a; --sun-2: #ffe27a; --butter: #fbe9a9;
   --ink: #10291a; --ink-2: #47584d; --line: #cfd9d2; --field: #7f9186; --mist: #eef4ef; --paper: #fff; --alert: #b3261e;
   --banana: #f7d34a; --pineapple: #ffb02e; --papaya: #ff9468; --chikku: #cf9a6c;
   --display: "Baloo Tamma 2", "Baloo 2", ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
@@ -76,7 +76,7 @@ h2 + .lede { margin-top: 10px; }
 .menu a { padding: 11px 0; font-size: 1.1875rem; font-weight: 500; }
 
 /* Home */
-.hero { overflow: clip; background: var(--sun); color: var(--leaf); }
+.hero { overflow: clip; background: var(--butter); color: var(--leaf); }
 .hero-inner { display: grid; max-width: 1200px; margin-inline: auto; }
 .hero-text { padding: 34px var(--gutter) 0; }
 .hero h1 { max-width: 9ch; font-size: clamp(3.25rem, 15.5vw, 4.5rem); line-height: .9; letter-spacing: -.03em; }
@@ -84,8 +84,9 @@ h2 + .lede { margin-top: 10px; }
 .hero .actions span { font-weight: 600; }
 .hero-photo { position: relative; width: min(100%, 440px); aspect-ratio: 1 / .92; margin: 10px auto 0; }
 .hero-photo .pic { position: absolute; }
-.hero-photo .pic-pouch { top: 3%; right: 7%; width: 41%; rotate: 7deg; }
-.hero-photo .pic-bowl { bottom: -9%; left: 1%; width: 78%; }
+.hero-photo .pic:nth-child(1) { bottom: -5%; left: 1%; z-index: 1; width: 73%; }
+.hero-photo .pic:nth-child(2) { top: 1%; right: 1%; width: 46%; }
+.hero-photo .pic:nth-child(3) { right: 0; bottom: 3%; width: 38%; }
 .pic { display: block; }
 .pic img { width: 100%; }
 .pic-pouch img { border-radius: 10px; box-shadow: 0 10px 24px rgb(16 41 26 / .28); }
@@ -137,9 +138,10 @@ h2 + .lede { margin-top: 10px; }
 .story { padding-block: var(--section); background: var(--leaf); color: #fff; }
 .story-head { display: grid; gap: 12px; }
 .story-head p { max-width: 50ch; font-size: 1.125rem; }
-.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 16px; margin-block: 32px; padding: 0; list-style: none; }
+.steps { display: grid; gap: 16px; margin-block: 28px; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 16px; }
 .steps img { border-radius: 18px; }
-.steps h3 { margin: 12px 0 4px; }
+.steps h3 { margin-bottom: 4px; }
 
 .faq details { border-bottom: 1.5px solid currentColor; }
 .faq details:first-child { border-top: 1.5px solid currentColor; }
@@ -160,7 +162,7 @@ h2 + .lede { margin-top: 10px; }
 .soon { background: var(--mist); }
 .soon-list { display: grid; gap: 22px; margin-top: 26px; padding: 0; list-style: none; }
 .soon-list a { display: inline-block; padding: 8px 0; font-weight: 600; }
-.bulk { background: var(--sun); color: var(--leaf); }
+.bulk { background: var(--butter); color: var(--leaf); }
 .bulk .lede { color: inherit; }
 .bulk-form { display: grid; gap: 14px; }
 .bulk-form .btn { margin-top: 6px; }
@@ -283,7 +285,7 @@ h2 + .lede { margin-top: 10px; }
 
 /* Story and policies */
 .info > * { max-width: 68ch; }
-.info > .steps { max-width: none; margin-block: 18px 24px; }
+.info > .steps { max-width: 960px; margin-block: 18px 24px; }
 .info h2 { margin: 36px 0 10px; font-size: 1.75rem; }
 .info p + p, .info ul + p, .info address + p { margin-top: 12px; }
 .info > ul, .info > ol:not(.steps) { display: grid; gap: 6px; margin-top: 10px; padding-left: 1.3em; }
@@ -324,7 +326,6 @@ h2 + .lede { margin-top: 10px; }
   .hero h1 { font-size: clamp(4.5rem, 8.6vw, 7rem); line-height: .88; }
   .hero-text > p { margin-block: 20px 26px; font-size: 1.25rem; }
   .hero-photo { width: 100%; max-width: 600px; aspect-ratio: 1 / .94; margin-top: 0; }
-  .hero-photo .pic-bowl { bottom: -5%; }
   .fruits-head { grid-template-columns: auto auto; justify-content: space-between; align-items: end; }
   /* Colour runs to the edges of the window; the contents line up with the page. */
   .tray { --edge: max(14px, (100cqw - 1200px) / 2 + 14px); --col: calc((100cqw - 2 * var(--edge)) / 4); grid-template-columns: calc(var(--col) + var(--edge)) var(--col) var(--col) calc(var(--col) + var(--edge)); }
@@ -336,7 +337,8 @@ h2 + .lede { margin-top: 10px; }
   .discovery-photos .pic { width: 74%; }
   .discovery-photos .pic-pouch { width: 48%; }
   .story-head { grid-template-columns: 1fr 1fr; align-items: end; gap: 48px; }
-  .steps { grid-template-columns: repeat(4, 1fr); gap: 24px; }
+  .steps { grid-template-columns: repeat(3, 1fr); gap: 28px; }
+  .steps li { grid-template-columns: 1fr; align-content: start; }
   .split { grid-template-columns: 5fr 7fr; align-items: start; gap: clamp(32px, 6vw, 88px); }
   .product { grid-template-columns: 1fr 1fr; align-items: start; gap: clamp(32px, 5vw, 64px); }
   .product-text { padding-top: 12px; }

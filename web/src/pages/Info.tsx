@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 import { ADDRESS, BRAND, FSSAI, INSTAGRAM, MAKER, PAGES, PHONE_DISPLAY, TAGLINE, WHATSAPP } from "../../../shared/facts";
 import { formatRupees } from "../../../shared/pricing";
-import { MESSAGES, STEPS } from "../content";
-import { LoadState, Picture, WhatsApp } from "../parts";
+import { MESSAGES } from "../content";
+import { Address, LoadState, Steps, WhatsApp } from "../parts";
 import { Link, usePageTitle } from "../router";
 import { useShop } from "../shop";
 
@@ -30,15 +30,8 @@ export function AboutPage() {
         {MAKER} is a family business in Honnavar, a town on the coast of Uttara Kannada in Karnataka. We dry fruit and sell it as {BRAND}.
       </p>
       <h2>How we make it</h2>
-      <ol className="steps">
-        {STEPS.map(({ photo, title, text }) => (
-          <li key={title}>
-            <Picture photo={photo} sizes="(min-width: 860px) 270px, 44vw" />
-            <h3>{title}</h3>
-            <p>{text}</p>
-          </li>
-        ))}
-      </ol>
+      <p>We buy the fruit ripe, from growers we know personally.</p>
+      <Steps />
       <p>Then we pack it ourselves and send it by India Post to any address in India.</p>
       <h2>What goes in</h2>
       <p>
@@ -47,13 +40,7 @@ export function AboutPage() {
       </p>
       <h2>Where to find us</h2>
       <address>
-        {MAKER}
-        <br />
-        {ADDRESS[0]}
-        <br />
-        {ADDRESS[1]}
-        <br />
-        FSSAI No. {FSSAI}
+        <Address />
       </address>
       <p>
         <WhatsApp text={MESSAGES.order}>Message us on WhatsApp</WhatsApp>, call <a href={`tel:+${WHATSAPP}`}>{PHONE_DISPLAY}</a>, or follow{" "}
@@ -154,7 +141,7 @@ export function PrivacyPage() {
       <h2>Having your details removed</h2>
       <p>
         We keep them until you ask us to remove them. <Ask>Message us on WhatsApp</Ask> from the number you ordered with. Once your order is complete,
-        we remove your name, phone and address, and keep only what was sold and for how much.
+        we remove your name, phone and address, from any review too, and keep only what was sold, for how much, and the payment reference.
       </p>
       <Contact />
     </Info>

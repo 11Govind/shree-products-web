@@ -113,7 +113,15 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
   const byStatus = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
   for (const row of (counts?.results ?? []) as Array<{ status: OrderStatus; n: number }>) byStatus[row.status] = row.n;
   const matching = (total?.results[0] as { n: number } | undefined)?.n ?? 0;
-  return json({ orders: ((orders?.results ?? []) as Array<{ confirmed: number }>).map((o) => ({ ...o, confirmed: o.confirmed === 1 })), counts: byStatus, page, pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)), matching, alerts });
+  const rows = (orders?.results ?? []) as Array<{ confirmed: number }>;
+  return json({
+    orders: rows.map((o) => ({ ...o, confirmed: o.confirmed === 1 })),
+    counts: byStatus,
+    page,
+    pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)),
+    matching,
+    alerts,
+  });
 }
 
 const ORDER_SQL = `SELECT id, code, status, customer_name AS name, phone, address_line1 AS addressLine1, address_line2 AS addressLine2,
@@ -168,31 +176,36 @@ function readDetails(body: Record<string, unknown>, order: AdminOrder): Details 
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
+const CHANGED = "This order was changed somewhere else. Reload it and try again.";
+
+/** Saves the details typed beside the button that was pressed. Uses ?1 to ?3. */
+const SAVE_DETAILS = `payment_reference = COALESCE(?1, payment_reference), tracking_number = COALESCE(?2, tracking_number),
+  admin_note = COALESCE(?3, admin_note), updated_at = ${NOW}`;
+const detailBinds = (d: Details) => [d.paymentReference, d.trackingNumber, d.adminNote];
+
 /** Moves an order to its next step, with a history line, or changes nothing. */
 export async function moveOrder(request: Request, env: Env, code: string): Promise<Response> {
   const body = await readJson(request);
   const { from, to } = body;
   if (!isOrderStatus(from) || !isOrderStatus(to) || !canMove(from, to)) throw new HttpError(400, "That change is not allowed.");
   const order = await findOrder(env, code);
-  if (body.totalPaise !== undefined && body.totalPaise !== order.totalPaise) throw new HttpError(409, "The customer has just changed this order. Reload it and check the new total.");
   const details = readDetails(body, order);
-  // Both statements only act while the order is still where the admin saw it.
+  // Both statements act only on the order as the admin saw it: same step, same total, and still with an address.
+  const total = body.totalPaise ?? order.totalPaise;
   const [, updated] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
-       SELECT ?1, id, status, ?2, ?3, 'admin' FROM orders WHERE id = ?4 AND status = ?5`,
-    ).bind(crypto.randomUUID(), to, details.changed, order.id, from),
+       SELECT ?1, id, status, ?2, ?3, 'admin' FROM orders WHERE id = ?4 AND status = ?5 AND total_paise = ?6 AND details_removed_at IS NULL`,
+    ).bind(crypto.randomUUID(), to, details.changed, order.id, from, total),
     env.DB.prepare(
-      `UPDATE orders SET status = ?1, updated_at = ${NOW},
-         payment_reference = COALESCE(?2, payment_reference), tracking_number = COALESCE(?3, tracking_number),
-         admin_note = COALESCE(?6, admin_note),
-         confirmed_at = CASE WHEN ?1 IN ('paid', 'processing', 'shipped') THEN COALESCE(confirmed_at, ${NOW}) ELSE confirmed_at END,
-         shipped_at = CASE WHEN ?1 = 'shipped' AND ?5 != 'delivered' THEN ${NOW} ELSE shipped_at END,
-         delivered_at = CASE WHEN ?1 = 'delivered' THEN ${NOW} WHEN ?1 = 'shipped' THEN NULL ELSE delivered_at END
-       WHERE id = ?4 AND status = ?5`,
-    ).bind(to, details.paymentReference, details.trackingNumber, order.id, from, details.adminNote),
+      `UPDATE orders SET ${SAVE_DETAILS}, status = ?4,
+         confirmed_at = CASE WHEN ?4 IN ('paid', 'processing', 'shipped') THEN COALESCE(confirmed_at, ${NOW}) ELSE confirmed_at END,
+         shipped_at = CASE WHEN ?4 = 'shipped' AND ?6 != 'delivered' THEN ${NOW} ELSE shipped_at END,
+         delivered_at = CASE WHEN ?4 = 'delivered' THEN ${NOW} WHEN ?4 = 'shipped' THEN NULL ELSE delivered_at END
+       WHERE id = ?5 AND status = ?6 AND total_paise = ?7 AND details_removed_at IS NULL`,
+    ).bind(...detailBinds(details), to, order.id, from, total),
   ]);
-  if (updated?.meta.changes !== 1) throw new HttpError(409, "This order was changed somewhere else. Reload it and try again.");
+  if (updated?.meta.changes !== 1) throw new HttpError(409, CHANGED);
   return getOrder(request, env, code);
 }
 
@@ -201,10 +214,7 @@ export async function editOrder(request: Request, env: Env, code: string): Promi
   const details = readDetails(await readJson(request), order);
   if (details.changed) {
     await env.DB.batch([
-      env.DB.prepare(
-        `UPDATE orders SET payment_reference = COALESCE(?1, payment_reference), tracking_number = COALESCE(?2, tracking_number),
-           admin_note = COALESCE(?3, admin_note), updated_at = ${NOW} WHERE id = ?4`,
-      ).bind(details.paymentReference, details.trackingNumber, details.adminNote, order.id),
+      env.DB.prepare(`UPDATE orders SET ${SAVE_DETAILS} WHERE id = ?4`).bind(...detailBinds(details), order.id),
       env.DB.prepare(
         `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
          SELECT ?1, id, status, status, ?2, 'admin' FROM orders WHERE id = ?3`,
@@ -216,17 +226,20 @@ export async function editOrder(request: Request, env: Env, code: string): Promi
 
 /** Accepts a new order. From here on the customer can no longer change or cancel it online. */
 export async function confirmOrder(request: Request, env: Env, code: string): Promise<Response> {
-  const { totalPaise } = await readJson(request);
+  const body = await readJson(request);
   const order = await findOrder(env, code);
-  if (totalPaise !== order.totalPaise) throw new HttpError(409, "The customer has just changed this order. Reload it and check the new total.");
+  const details = readDetails(body, order);
+  const total = body.totalPaise ?? null; // must be sent: confirming agrees to it
   const [, updated] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
        SELECT ?1, id, status, status, 'Order confirmed', 'admin' FROM orders WHERE id = ?2 AND status = 'pending' AND confirmed_at IS NULL AND total_paise = ?3`,
-    ).bind(crypto.randomUUID(), order.id, totalPaise),
-    env.DB.prepare(`UPDATE orders SET confirmed_at = ${NOW}, updated_at = ${NOW} WHERE id = ?1 AND status = 'pending' AND confirmed_at IS NULL AND total_paise = ?2`).bind(order.id, totalPaise),
+    ).bind(crypto.randomUUID(), order.id, total),
+    env.DB.prepare(
+      `UPDATE orders SET ${SAVE_DETAILS}, confirmed_at = ${NOW} WHERE id = ?4 AND status = 'pending' AND confirmed_at IS NULL AND total_paise = ?5`,
+    ).bind(...detailBinds(details), order.id, total),
   ]);
-  if (updated?.meta.changes !== 1) throw new HttpError(409, "This order was changed somewhere else. Reload it and try again.");
+  if (updated?.meta.changes !== 1) throw new HttpError(409, CHANGED);
   return getOrder(request, env, code);
 }
 
@@ -236,7 +249,7 @@ export async function removeDetails(request: Request, env: Env, code: string): P
   const [updated] = await env.DB.batch([
     env.DB.prepare(
       `UPDATE orders SET customer_name = 'Removed', phone = '', email = NULL, address_line1 = '', address_line2 = '', city = '', state = '', pincode = '000000',
-         admin_note = '', client_key = NULL, details_removed_at = ${NOW}, updated_at = ${NOW}
+         tracking_number = NULL, admin_note = '', client_key = NULL, details_removed_at = ${NOW}, updated_at = ${NOW}
        WHERE id = ?1 AND status IN ('delivered', 'cancelled', 'refunded') AND details_removed_at IS NULL`,
     ).bind(order.id),
     env.DB.prepare(
@@ -244,6 +257,7 @@ export async function removeDetails(request: Request, env: Env, code: string): P
        SELECT ?1, id, status, status, 'Customer details removed', 'admin' FROM orders WHERE id = ?2 AND details_removed_at IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM order_status_history WHERE order_id = ?2 AND note = 'Customer details removed')`,
     ).bind(crypto.randomUUID(), order.id),
+    env.DB.prepare("UPDATE reviews SET first_name = 'Customer' WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
   ]);
   if (updated?.meta.changes !== 1) throw new HttpError(409, "Details can be removed once an order is delivered, cancelled or refunded.");
   return getOrder(request, env, code);

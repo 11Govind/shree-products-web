@@ -40,15 +40,19 @@ export const PAGES: Record<string, { title: string; description: string }> = {
   "/track": { title: `Track your order | ${BRAND}`, description: "" },
 };
 
+/** The hero photo is asked for early by the Worker, so both must agree on its size. */
+export const HERO_SIZES = "(min-width: 860px) 420px, 74vw";
+
 export interface Question {
   q: string;
   a: string;
 }
 
-export function questions(prices: string, delivery: string, deliveryTime: string): Question[] {
+/** `cost` is the price list with the delivery rule; empty leaves that question out. */
+export function questions(cost: string, deliveryTime: string): Question[] {
   return [
     { q: "Is anything added?", a: "Banana and chikku are only the fruit, with nothing added. Pineapple has added sugar and salt. Papaya has added sugar. We use no preservatives, no colour and no oil in any of them." },
-    ...(prices ? [{ q: "What does it cost?", a: `${prices}. ${delivery}` }] : []),
+    ...(cost ? [{ q: "What does it cost?", a: cost }] : []),
     { q: "How long does it keep?", a: "Six months from the date it was made. The manufacture and expiry dates are printed on every pack. Keep the pack closed, in a cool and dry place. Once it is opened, use it within 7 days." },
     { q: "How do I order and pay?", a: "Choose your packs, fill in your address and place the order. Nothing is paid on this site. We confirm on WhatsApp, and you pay by UPI." },
     { q: "Where do you deliver?", a: `Anywhere in India, by India Post.${deliveryTime ? ` ${deliveryTime}` : ""}` },

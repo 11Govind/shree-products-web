@@ -2,9 +2,10 @@
 // product data, plus readable content for when scripts are slow or blocked.
 // The React app then takes over the same page.
 
-import { ADDRESS, BRAND, FSSAI, INSTAGRAM, INTRO, MAKER, PAGES, PHONE_DISPLAY, questions, sugarNote, TAGLINE, WHATSAPP } from "../../shared/facts";
+import { ADDRESS, BRAND, FSSAI, HERO_SIZES, INSTAGRAM, INTRO, MAKER, PAGES, PHONE_DISPLAY, questions, sugarNote, TAGLINE, WHATSAPP } from "../../shared/facts";
 import { formatRupees } from "../../shared/pricing";
-import { catalogue, type CatalogueData, type ProductData } from "./catalogue";
+import { deliveryRule, packsOf, priceList, type Catalogue, type Pack } from "../../shared/catalogue";
+import { catalogue } from "./catalogue";
 import type { Env } from "./http";
 
 /** The only address search engines may list. Every other host, such as the preview, stays out. */
@@ -27,10 +28,6 @@ interface Page {
   hero?: boolean;
 }
 
-const active = (shop: CatalogueData) => shop.products.filter((p) => p.status === "active" && p.variants.length > 0);
-const deliveryLine = (shop: CatalogueData) =>
-  `Delivery is ${formatRupees(shop.delivery.deliveryFeePaise)}, and free when you order ${shop.delivery.freeFromPacks} packs or more.`;
-
 function organisation(origin: string) {
   return {
     "@context": "https://schema.org",
@@ -45,6 +42,11 @@ function organisation(origin: string) {
   };
 }
 
+interface Stars {
+  n: number;
+  average: number;
+}
+
 const IMAGE: Record<string, string> = {
   "dried-banana-sukeli": "banana-900.webp",
   "dried-pineapple": "pineapple-900.webp",
@@ -52,8 +54,7 @@ const IMAGE: Record<string, string> = {
   "dried-chikku": "chikku-pouch-800.jpg",
 };
 
-function productData(origin: string, p: ProductData, reviews: { n: number; average: number } | null) {
-  const v = p.variants[0]!;
+function productData(origin: string, { product: p, variant: v }: Pack, reviews: Stars | null) {
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -86,10 +87,9 @@ const breadcrumb = (origin: string, name: string, path: string) => ({
 const contact = `<p>Order or ask on WhatsApp: <a href="https://wa.me/${WHATSAPP}">${PHONE_DISPLAY}</a></p>
 <p>${MAKER}, ${ADDRESS.join(", ")}. FSSAI No. ${FSSAI}</p>`;
 
-function home(shop: CatalogueData, origin: string): Page {
-  const list = active(shop);
-  const prices = list.map((p) => `${p.shortName} ${formatRupees(p.variants[0]!.pricePaise)} (${p.variants[0]!.packLabel})`).join(", ");
-  const faq = questions(prices, deliveryLine(shop), shop.shop.deliveryTime);
+function home(shop: Catalogue, origin: string): Page {
+  const packs = packsOf(shop);
+  const faq = questions(`${priceList(packs)}. ${deliveryRule(shop.delivery)}`, shop.shop.deliveryTime);
   return {
     status: 200,
     ...PAGES["/"]!,
@@ -100,26 +100,23 @@ function home(shop: CatalogueData, origin: string): Page {
       { "@context": "https://schema.org", "@type": "WebSite", name: BRAND, url: origin },
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
     ],
-    content: `<h1>${TAGLINE}</h1><p>${INTRO}</p><h2>The four fruits</h2><ul>${list
-      .map((p) => {
-        const v = p.variants[0]!;
-        return `<li><a href="/fruit/${escape(p.slug)}">${escape(p.name)}</a>, ${formatRupees(v.pricePaise)} for ${escape(v.packLabel)}. Ingredients: ${escape(p.ingredients)}.</li>`;
-      })
-      .join("")}</ul><p>${deliveryLine(shop)}</p>${contact}`,
+    content: `<h1>${TAGLINE}</h1><p>${INTRO}</p><h2>The four fruits</h2><ul>${packs
+      .map(({ product: p, variant: v }) => `<li><a href="/fruit/${escape(p.slug)}">${escape(p.name)}</a>, ${formatRupees(v.pricePaise)} for ${escape(v.packLabel)}. Ingredients: ${escape(p.ingredients)}.</li>`)
+      .join("")}</ul><p>${deliveryRule(shop.delivery)}</p>${contact}`,
   };
 }
 
-function fruit(shop: CatalogueData, origin: string, slug: string, reviews: { n: number; average: number } | null): Page | null {
-  const p = active(shop).find((x) => x.slug === slug);
-  if (!p) return null;
-  const v = p.variants[0]!;
+function fruit(shop: Catalogue, origin: string, slug: string, reviews: Stars | null): Page | null {
+  const pack = packsOf(shop).find((x) => x.product.slug === slug);
+  if (!pack) return null;
+  const { product: p, variant: v } = pack;
   return {
     status: 200,
     title: `${p.name}, ${v.packLabel} | ${BRAND}`,
     description: `${p.shortDescription} Ingredients: ${p.ingredients.toLowerCase()}. ${formatRupees(v.pricePaise)} for ${v.packLabel}, delivered anywhere in India.`,
     listed: true,
-    data: [productData(origin, p, reviews), breadcrumb(origin, p.name, `/fruit/${p.slug}`)],
-    content: `<h1>${escape(p.name)}</h1><p>${escape(p.shortDescription)} ${sugarNote(p)}.</p><p>${formatRupees(v.pricePaise)} for ${escape(v.packLabel)}. ${deliveryLine(shop)}</p><p>Ingredients: ${escape(p.ingredients)}.</p><p>${escape(p.storageNote)}</p>${contact}<p><a href="/">See all four fruits</a></p>`,
+    data: [productData(origin, pack, reviews), breadcrumb(origin, p.name, `/fruit/${p.slug}`)],
+    content: `<h1>${escape(p.name)}</h1><p>${escape(p.shortDescription)} ${sugarNote(p)}.</p><p>${formatRupees(v.pricePaise)} for ${escape(v.packLabel)}. ${deliveryRule(shop.delivery)}</p><p>Ingredients: ${escape(p.ingredients)}.</p><p>${escape(p.storageNote)}</p>${contact}<p><a href="/">See all four fruits</a></p>`,
   };
 }
 
@@ -138,11 +135,11 @@ const notFound: Page = {
   content: `<h1>We can't find that page.</h1><p><a href="/">See the four fruits</a></p>${contact}`,
 };
 
-async function resolve(env: Env, url: URL, shop: CatalogueData): Promise<Page> {
+async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
   const path = url.pathname.replace(/(.)\/+$/, "$1");
   if (path === "/") return home(shop, url.origin);
   if (PAGES[path]) return simple(path, url.origin);
-  if (path === "/admin" || path === "/admin/packs" || path === "/admin/reviews" || path === "/admin/shop" || path === "/admin/numbers" || /^\/admin\/orders\/[A-Z0-9-]{1,20}$/.test(path)) {
+  if (/^\/admin(\/(packs|reviews|shop|numbers|orders\/[A-Z0-9-]{1,20}))?$/.test(path)) {
     return { ...simple("/track", url.origin), title: "Shree admin", content: "<p>Loading…</p>" };
   }
   if (/^\/order\/[A-Z0-9-]{1,20}$/.test(path)) return simple("/track", url.origin);
@@ -152,7 +149,7 @@ async function resolve(env: Env, url: URL, shop: CatalogueData): Promise<Page> {
       "SELECT COUNT(*) AS n, AVG(r.rating) AS average FROM reviews r JOIN products p ON p.id = r.product_id WHERE p.slug = ?1 AND r.status = 'approved'",
     )
       .bind(slug)
-      .first<{ n: number; average: number }>();
+      .first<Stars>();
     return fruit(shop, url.origin, slug, reviews) ?? notFound;
   }
   return notFound;
@@ -161,7 +158,7 @@ async function resolve(env: Env, url: URL, shop: CatalogueData): Promise<Page> {
 export async function renderPage(request: Request, env: Env, url: URL): Promise<Response> {
   const shell = await env.ASSETS.fetch(new Request(new URL("/", url)));
   let page: Page;
-  let shop: CatalogueData | null = null;
+  let shop: Catalogue | null = null;
   try {
     shop = await catalogue(env);
     page = await resolve(env, url, shop);
@@ -189,7 +186,7 @@ export async function renderPage(request: Request, env: Env, url: URL): Promise<
     meta("og:image:alt", `${BRAND}. ${TAGLINE}`),
     meta("twitter:card", "summary_large_image"),
     ...(page.hero
-      ? ['<link rel="preload" as="image" type="image/avif" imagesrcset="/images/papaya-480.avif 480w, /images/papaya-900.avif 900w" imagesizes="(min-width: 860px) 480px, 80vw" fetchpriority="high">']
+      ? [`<link rel="preload" as="image" type="image/avif" imagesrcset="/images/papaya-480.avif 480w, /images/papaya-900.avif 900w" imagesizes="${HERO_SIZES}" fetchpriority="high">`]
       : []),
     ...page.data.map((d) => `<script type="application/ld+json">${embed(d)}</script>`),
     ...(shop && !url.pathname.startsWith("/admin") ? [`<script type="application/json" id="shop-data">${embed(shop)}</script>`] : []),
@@ -220,7 +217,7 @@ export function robots(url: URL): Response {
 
 export async function sitemap(env: Env, url: URL): Promise<Response> {
   if (!isLive(url)) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
-  const paths = [...Object.entries(PAGES).filter(([, p]) => p.description).map(([path]) => path), ...active(await catalogue(env)).map((p) => `/fruit/${p.slug}`)];
+  const paths = [...Object.entries(PAGES).filter(([, p]) => p.description).map(([path]) => path), ...packsOf(await catalogue(env)).map((p) => `/fruit/${p.product.slug}`)];
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${url.origin}${p}</loc></url>`).join("\n")}\n</urlset>\n`;
   return new Response(body, { headers: { "content-type": "application/xml; charset=utf-8" } });
 }

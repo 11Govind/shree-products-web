@@ -1,14 +1,10 @@
 // Products and cart, shared by every shop page.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MAX_QUANTITY_PER_LINE, quote, type PricedLine, type Quote } from "../../shared/pricing";
-import { ApiError, fetchCatalogue, type Catalogue, type Product, type Variant } from "./api";
+import { packsOf, type Catalogue, type Pack, type Product } from "../../shared/catalogue";
+import { ApiError, fetchCatalogue } from "./api";
 import { count } from "./count";
 import { loadCart, onCartChange, saveCart, type Cart } from "./cartStorage";
-
-export interface Pack {
-  product: Product;
-  variant: Variant;
-}
 
 interface Shop {
   catalogue: Catalogue | null;
@@ -81,10 +77,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [load, missing]);
 
-  const packs = useMemo(
-    () => (catalogue?.products ?? []).filter((p) => p.status === "active").flatMap((product) => product.variants.map((variant) => ({ product, variant }))),
-    [catalogue],
-  );
+  const packs = useMemo(() => (catalogue ? packsOf(catalogue) : []), [catalogue]);
   const comingSoon = useMemo(() => (catalogue?.products ?? []).filter((p) => p.status === "coming_soon"), [catalogue]);
 
   const soldOut = useMemo(

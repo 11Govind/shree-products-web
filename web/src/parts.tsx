@@ -1,13 +1,13 @@
 // Pieces used on more than one page.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ADDRESS, BRAND, FSSAI, INSTAGRAM, KANNADA, MAKER, PHONE_DISPLAY, sugarNote, WHATSAPP } from "../../shared/facts";
+import type { Pack, Product } from "../../shared/catalogue";
 import { formatRupees, MAX_QUANTITY_PER_LINE, type Quote } from "../../shared/pricing";
 import { waLink, type OrderLine, type Review } from "../../shared/orders";
-import type { Product } from "./api";
 import { BrandMark } from "./BrandMark";
-import { MESSAGES, PHOTOS, type Photo } from "./content";
+import { MESSAGES, PHOTOS, STEPS, type Photo } from "./content";
 import { Link } from "./router";
-import { packCount, useShop, type Pack } from "./shop";
+import { packCount, useShop } from "./shop";
 
 export function WhatsApp({ text, className, children }: { text: string; className?: string; children: ReactNode }) {
   return (
@@ -175,6 +175,38 @@ export function OrderLines({ lines, children }: { lines: OrderLine[]; children?:
   );
 }
 
+/** Who makes the fruit, and where. Goes inside an <address>. */
+export function Address() {
+  return (
+    <>
+      {MAKER}
+      <br />
+      {ADDRESS[0]}
+      <br />
+      {ADDRESS[1]}
+      <br />
+      FSSAI No. <span className="num">{FSSAI}</span>
+    </>
+  );
+}
+
+/** How a batch is made, with stills from the owner's film. */
+export function Steps() {
+  return (
+    <ol className="steps">
+      {STEPS.map(({ photo, title, text }) => (
+        <li key={title}>
+          <Picture photo={photo} sizes="(min-width: 860px) 360px, 110px" />
+          <div>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** An error message read out as soon as it appears. Shows nothing when empty. */
 export function Problem({ children }: { children: string }) {
   if (!children) return null;
@@ -322,13 +354,7 @@ export function Footer() {
         <div>
           <p className="footer-name">{BRAND}</p>
           <address>
-            Made and sold by {MAKER}
-            <br />
-            {ADDRESS[0]}
-            <br />
-            {ADDRESS[1]}
-            <br />
-            FSSAI No. <span className="num">{FSSAI}</span>
+            Made and sold by <Address />
           </address>
         </div>
         <nav aria-label="Contact">

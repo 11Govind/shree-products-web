@@ -1,6 +1,6 @@
-// Cloudflare Worker: serves /api/* and hands every other request to the
-// static React build (the ASSETS binding). Static asset requests do not run
-// this code and do not count toward the Workers free-plan request quota.
+// Cloudflare Worker: serves /api/* and the pages. Built files, photos and
+// fonts are sent straight from the ASSETS binding: they do not run this code
+// or count toward the free plan's daily requests (see wrangler.jsonc).
 
 import * as admin from "./admin";
 import { listProducts } from "./catalogue";
@@ -94,7 +94,14 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return withPageHeaders(await handlePage(request, env, url));
+    if (!url.pathname.startsWith("/api/")) {
+      try {
+        return withPageHeaders(await handlePage(request, env, url));
+      } catch (error) {
+        console.error("page_failed", url.pathname, String(error));
+        return new Response("Please try again in a minute.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60" } });
+      }
+    }
 
     try {
       return await handleApi(request, env, ctx, url);

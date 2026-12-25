@@ -1,27 +1,10 @@
 // Products and prices from D1. The only place prices are read for orders.
 
 import { DEFAULT_DELIVERY, quote, type DeliverySettings, type PricedLine, type Quote } from "../../shared/pricing";
+import type { Catalogue, Product } from "../../shared/catalogue";
 import type { ShopText } from "../../shared/orders";
 import { HttpError, json, type Env } from "./http";
-import { parseQuoteRequest } from "./validate";
-
-export interface ProductData {
-  slug: string;
-  name: string;
-  shortName: string;
-  shortDescription: string;
-  ingredients: string;
-  howToEnjoy: string;
-  storageNote: string;
-  nothingAdded: boolean;
-  status: "active" | "coming_soon";
-  variants: Array<{ sku: string; packLabel: string; weightG: number; pricePaise: number; inStock: boolean }>;
-}
-export interface CatalogueData {
-  products: ProductData[];
-  delivery: DeliverySettings;
-  shop: ShopText;
-}
+import type { WantedPack } from "./validate";
 
 interface CatalogueRow {
   product_id: string;
@@ -94,9 +77,9 @@ const CATALOGUE_SQL = `
   ORDER BY p.sort_order, v.price_paise`;
 
 /** Everything the shop needs to draw itself: also embedded in each page. */
-export async function catalogue(env: Env): Promise<CatalogueData> {
+export async function catalogue(env: Env): Promise<Catalogue> {
   const [{ results }, { delivery, shop }] = await Promise.all([env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>(), shopSettings(env.DB)]);
-  const products = new Map<string, ProductData>();
+  const products = new Map<string, Product>();
   for (const row of results) {
     let product = products.get(row.product_id);
     if (!product) {
@@ -136,18 +119,15 @@ interface PricedCart {
   variantIds: Map<string, string>;
 }
 
-/** Prices a cart from the database. Prices sent by the browser are never read. */
-export async function priceCart(env: Env, body: unknown): Promise<PricedCart> {
-  const parsed = parseQuoteRequest(body);
-  if (!parsed.ok) throw new HttpError(400, parsed.error);
-
+/** Prices the wanted packs from the database. */
+export async function priceCart(env: Env, wanted: WantedPack[]): Promise<PricedCart> {
   const [{ results }, { delivery }] = await Promise.all([env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>(), shopSettings(env.DB)]);
   const sellable = results.filter((r) => r.status === "active" && r.sku && r.in_stock === 1);
   const bySku = new Map(sellable.map((r) => [r.sku as string, r]));
 
   const lines: PricedLine[] = [];
   const variantIds = new Map<string, string>();
-  for (const { sku, quantity } of parsed.value) {
+  for (const { sku, quantity } of wanted) {
     const row = bySku.get(sku);
     if (!row) {
       const name = results.find((r) => r.sku === sku)?.name;

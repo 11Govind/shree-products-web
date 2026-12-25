@@ -60,12 +60,41 @@ test("PRI-01 removing details leaves the sale but no trace of the person", async
   expect((await remove()).status()).toBe(409); // still open
   await request.post("/api/orders/cancel", { data: { code: o.code, phone: who.phone } });
   expect((await remove()).status()).toBe(200);
+  // An order without an address cannot be opened again.
+  expect((await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "cancelled", to: "pending" } })).status()).toBe(409);
   expect((await remove()).status()).toBe(409);
 
   const text = (await (await request.get(`/api/admin/orders/${o.code}`, { headers })).text()) + (await (await request.get("/api/admin/orders.csv", { headers })).text());
   for (const part of ["Zebra", "9812345678", "Hidden Lane", "Kumta"]) expect(text).not.toContain(part);
   expect(await (await request.get(`/api/admin/orders/${o.code}`, { headers })).json()).toMatchObject({ totalPaise: 48000, lines: [{ quantity: 2 }, { quantity: 1 }] });
   for (const phone of [who.phone, "", undefined]) expect((await request.post("/api/orders/track", { data: { code: o.code, phone } })).status()).toBe(404);
+});
+
+test("PRI-02 removing details also clears the parcel number and the name on a review", async ({ request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"], ["shipped", "delivered"]]) {
+    await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to, trackingNumber: "EK987654321IN" } });
+  }
+  await request.post("/api/reviews", { data: { code: o.code, ...track, slug: "dried-pineapple", rating: 5, firstName: "Quokka" } });
+  expect((await request.post(`/api/admin/orders/${o.code}/remove-details`, { headers, data: {} })).status()).toBe(200);
+  expect(await (await request.get(`/api/admin/orders/${o.code}`, { headers })).json()).toMatchObject({ trackingNumber: null, status: "delivered" });
+  expect(await (await request.get("/api/admin/reviews", { headers })).text()).not.toContain("Quokka");
+});
+
+test("ADM-23 marking paid while the customer corrects the order never accepts an unseen total", async ({ request }) => {
+  const headers = await signIn(request);
+  for (let i = 0; i < 5; i++) {
+    const clientKey = crypto.randomUUID();
+    const { order: o } = await (await order(request, { clientKey })).json();
+    const [paid, fixed] = await Promise.all([
+      request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "pending", to: "paid", totalPaise: o.totalPaise } }),
+      order(request, { clientKey, lines: [{ sku: "papaya-100g", quantity: 1 }], expectedTotalPaise: 23000 }),
+    ]);
+    const saved = await (await request.get(`/api/admin/orders/${o.code}`, { headers })).json();
+    expect([saved.status, saved.totalPaise]).toEqual(paid.ok() ? ["paid", 48000] : ["pending", 23000]);
+    expect(fixed.ok()).toBe(!paid.ok());
+  }
 });
 
 test("REV-01 only a delivered order can be reviewed, once per fruit, and only approved reviews show", async ({ request }) => {

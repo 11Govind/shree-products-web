@@ -30,7 +30,7 @@ test("UI-01 shows all four fruits with a photo from this site, sugar note, pack 
     await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     expect(await photo.evaluate((img: HTMLImageElement) => new URL(img.currentSrc).origin === location.origin)).toBe(true);
   }
-  await expect(page.getByText("Delivery by India Post is ₹80. Free when you order 4 packs or more.")).toBeVisible();
+  await expect(page.getByText("Delivery by India Post is ₹80. Free when you order 4 packs or more.", { exact: true })).toBeVisible();
 });
 
 test("UI-02 lists coming-soon fruit without buy buttons", async ({ page }) => {
@@ -332,7 +332,9 @@ test("UI-30 cancel an order from the tracking page", async ({ page, request }) =
   await page.getByLabel("Mobile number used for the order").fill("9876543210");
   await page.getByRole("button", { name: "Find my order" }).click();
   await page.getByRole("button", { name: "Cancel this order" }).click();
-  await page.getByRole("button", { name: "Keep my order" }).click();
+  await expect(page.getByRole("button", { name: "Keep my order" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Cancel this order" })).toBeFocused();
   await page.getByRole("button", { name: "Cancel this order" }).click();
   await page.getByRole("button", { name: "Yes, cancel it" }).click();
   const status = page.getByRole("region", { name: "Order status" });

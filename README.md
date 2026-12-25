@@ -100,9 +100,9 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 
 ## Design
 
-The look comes from the pouch: leaf green, sun yellow and round lettering (Baloo Tamma 2 with Anek Latin, both under the Open Font
+The look comes from the pouch: leaf green, the buttery yellow of its label and round lettering (Baloo Tamma 2 with Anek Latin, both under the Open Font
 License in `web/public/fonts/OFL.txt`; the files hold only the letters the shop uses, including four Kannada words). A new Kannada word
-needs a new `baloo-kannada.woff2`. Each fruit has one solid colour. The bowl photos are the shop's own photos with the background removed.
+needs a new font file under a new name, because browsers keep fonts for a year. Each fruit has one solid colour. The bowl photos are the shop's own photos with the background removed.
 
 ## Going live, and going back
 

@@ -6,7 +6,7 @@ import type { Quote } from "../../shared/pricing";
 import { alertOwner } from "./alert";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
-import { parseQuoteRequest, type QuoteRequestLine } from "./validate";
+import { parseWantedPacks, type WantedPack } from "./validate";
 
 const PLACE_LIMIT = { name: "order", max: 30, windowSeconds: 3600 };
 const TRACK_LIMIT = { name: "track", max: 40, windowSeconds: 900 };
@@ -68,7 +68,7 @@ interface SavedOrder extends OrderRow {
   state: string;
 }
 
-function sameDetails(saved: SavedOrder, lines: OrderLine[], customer: Customer, wanted: QuoteRequestLine[]): boolean {
+function sameDetails(saved: SavedOrder, lines: OrderLine[], customer: Customer, wanted: WantedPack[]): boolean {
   const packs = (list: Array<{ sku: string; quantity: number }>) =>
     list.filter((l) => l.quantity > 0).map((l) => `${l.sku}=${l.quantity}`).sort().join();
   return (
@@ -95,7 +95,7 @@ export async function placeOrder(request: Request, env: Env, ctx: ExecutionConte
   if (typeof key !== "string" || !/^[0-9a-f-]{36}$/.test(key)) throw new HttpError(400, "Missing order key.");
   const { customer, errors } = checkCustomer(body.customer);
   if (Object.keys(errors).length > 0) return json({ error: "Please check the highlighted details.", fields: errors }, 422);
-  const wanted = parseQuoteRequest(body);
+  const wanted = parseWantedPacks(body);
   if (!wanted.ok) throw new HttpError(400, wanted.error);
 
   // The same key again means the reply to an earlier try was lost. The same
@@ -106,7 +106,7 @@ export async function placeOrder(request: Request, env: Env, ctx: ExecutionConte
 
   await countHit(request, env, PLACE_LIMIT);
 
-  const { quote, variantIds } = await priceCart(env, body);
+  const { quote, variantIds } = await priceCart(env, wanted.value);
   if (quote.packs === 0) throw new HttpError(400, "Your order is empty.");
   // The customer must have seen the price they are ordering at.
   if (body.expectedTotalPaise !== quote.totalPaise) {

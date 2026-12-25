@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { PAGES, PHONE_DISPLAY } from "../../../shared/facts";
 import type { OrderStatus, TrackStep } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
@@ -92,7 +92,7 @@ export function TrackPage({ code: given }: { code?: string }) {
             </details>
           </div>
         </div>
-        {found && <Status key={`${found.order.code}`} found={found} phone={phone} update={setFound} />}
+        {found && <Status key={found.order.code} found={found} phone={phone} update={setFound} />}
       </div>
     </main>
   );
@@ -154,6 +154,13 @@ function Cancel({ code, phone, update, refused }: { code: string; phone: string;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const keep = useRef<HTMLButtonElement>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  // Focus moves to the safe answer, so pressing Enter twice cannot cancel an order.
+  const ask = (open: boolean) => {
+    setAsking(open);
+    requestAnimationFrame(() => (open ? keep : start).current?.focus());
+  };
   const cancel = async () => {
     setBusy(true);
     setProblem("");
@@ -171,20 +178,20 @@ function Cancel({ code, phone, update, refused }: { code: string; phone: string;
     <div className="cancel">
       {asking ? (
         <>
-          <p>
+          <p id="cancel-ask">
             <strong>Cancel order {code}?</strong> You have not paid, so nothing needs refunding.
           </p>
           <div className="actions">
-            <button type="button" className="btn btn-small" autoFocus disabled={busy} onClick={() => void cancel()}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={() => void cancel()}>
               {busy ? "Cancelling…" : "Yes, cancel it"}
             </button>
-            <button type="button" className="text-link" disabled={busy} onClick={() => setAsking(false)}>
+            <button ref={keep} type="button" className="text-link" aria-describedby="cancel-ask" disabled={busy} onClick={() => ask(false)}>
               Keep my order
             </button>
           </div>
         </>
       ) : (
-        <button type="button" className="btn btn-small btn-line" onClick={() => setAsking(true)}>
+        <button ref={start} type="button" className="btn btn-small btn-line" onClick={() => ask(true)}>
           Cancel this order
         </button>
       )}

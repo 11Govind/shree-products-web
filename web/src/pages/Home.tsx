@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { INTRO, PAGES, questions, TAGLINE } from "../../../shared/facts";
+import { deliveryRule, priceList } from "../../../shared/catalogue";
+import { HERO_SIZES, INTRO, PAGES, questions, TAGLINE } from "../../../shared/facts";
 import { formatRupees } from "../../../shared/pricing";
-import { MESSAGES, PHOTOS, STEPS } from "../content";
+import { MESSAGES, PHOTOS } from "../content";
 import { count } from "../count";
-import { DiscoveryPack, FruitPhoto, fruitColour, KannadaName, LoadState, Picture, Quantity, ReviewList, SugarNote, WhatsApp } from "../parts";
+import { DiscoveryPack, FruitPhoto, fruitColour, KannadaName, LoadState, Picture, Quantity, ReviewList, Steps, SugarNote, WhatsApp } from "../parts";
 import { useReviews } from "../reviews";
 import { Link, scrollToSection, usePageTitle } from "../router";
 import { useShop } from "../shop";
@@ -25,8 +26,9 @@ function Hero() {
           </div>
         </div>
         <div className="hero-photo">
-          <Picture photo={PHOTOS["dried-chikku"]!.photos[0]} sizes="(min-width: 860px) 250px, 40vw" eager />
-          <Picture photo={PHOTOS["dried-papaya"]!.photos[0]} sizes="(min-width: 860px) 480px, 80vw" eager />
+          {["dried-papaya", "dried-pineapple", "dried-banana-sukeli"].map((slug, i) => (
+            <Picture key={slug} photo={PHOTOS[slug]!.photos[0]} sizes={i === 0 ? HERO_SIZES : "(min-width: 860px) 280px, 48vw"} eager={i === 0} />
+          ))}
         </div>
       </div>
     </section>
@@ -45,11 +47,7 @@ function Fruits() {
     <section id="fruits" className="fruits" aria-labelledby="fruits-title">
       <div className="wrap fruits-head">
         <h2 id="fruits-title">Four fruits</h2>
-        {catalogue && (
-          <p>
-            Delivery by India Post is {formatRupees(catalogue.delivery.deliveryFeePaise)}. Free when you order {catalogue.delivery.freeFromPacks} packs or more.
-          </p>
-        )}
+        {catalogue && <p>{deliveryRule(catalogue.delivery)}</p>}
         <LoadState />
       </div>
       <div className="tray">
@@ -103,22 +101,14 @@ function Story() {
         <div className="story-head">
           <h2 id="made-title">Made by our family, start to finish</h2>
           <p>
-            We buy the fruit, cut it, dry it and pack it ourselves in Honnavar. These photos are from our film of a banana batch.{" "}
+            We buy the fruit ripe, from growers we know personally. Then we cut it, dry it and pack it ourselves in Honnavar.{" "}
             <Link href="/about">Read our story</Link>
           </p>
         </div>
-        <ol className="steps">
-          {STEPS.map(({ photo, title, text }) => (
-            <li key={title}>
-              <Picture photo={photo} sizes="(min-width: 860px) 270px, 44vw" />
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ol>
+        <Steps />
         <div className="faq">
           <Reel id="Dev-BSYv-IG" title="Instagram reel: how we cut and dry banana" note="Filmed in our unit.">
-            Watch a batch of banana being cut and laid out, 37 seconds
+            See the film these photos come from: a batch of banana, 37 seconds
           </Reel>
         </div>
       </div>
@@ -224,10 +214,6 @@ function Bulk() {
 
 function Questions() {
   const { catalogue, packs } = useShop();
-  const prices = packs.map(({ product, variant }) => `${product.shortName} ${formatRupees(variant.pricePaise)} (${variant.packLabel})`).join(", ");
-  const delivery = catalogue
-    ? `Delivery is ${formatRupees(catalogue.delivery.deliveryFeePaise)}, and free when you order ${catalogue.delivery.freeFromPacks} packs or more.`
-    : "";
   return (
     <section id="questions" className="section" aria-labelledby="questions-title">
       <div className="wrap split">
@@ -238,7 +224,7 @@ function Questions() {
           </p>
         </div>
         <div className="faq">
-          {questions(prices, delivery, catalogue?.shop.deliveryTime ?? "").map(({ q, a }) => (
+          {questions(catalogue ? `${priceList(packs)}. ${deliveryRule(catalogue.delivery)}` : "", catalogue?.shop.deliveryTime ?? "").map(({ q, a }) => (
             <details key={q}>
               <summary>{q}</summary>
               <p>{a}</p>

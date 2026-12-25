@@ -371,7 +371,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
     );
   };
   const confirmOrder = () =>
-    run(() => api(`/api/admin/orders/${code}/confirm`, { method: "POST", body: { totalPaise: order.totalPaise } }), "Order confirmed. Send the customer the UPI details.");
+    run(() => api(`/api/admin/orders/${code}/confirm`, { method: "POST", body: { totalPaise: order.totalPaise, ...form } }), "Order confirmed. Send the customer the UPI details.");
   const removeDetails = () => {
     if (!window.confirm(`Remove the name, phone and address from ${order.code}? This cannot be undone.`)) return;
     void run(() => api(`/api/admin/orders/${code}/remove-details`, { method: "POST", body: {} }), "Customer details removed.");
@@ -381,7 +381,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
     event.preventDefault();
     void run(() => api(`/api/admin/orders/${code}`, { method: "PATCH", body: form }), "Details saved.");
   };
-  const next = NEXT_STATUSES[order.status];
+  const next = order.detailsRemovedAt ? [] : NEXT_STATUSES[order.status];
   const isBack = (to: OrderStatus) => (RANK[to] ?? 9) < (RANK[order.status] ?? 9);
   const input = (name: "paymentReference" | "trackingNumber", label: string, max: number) => (
     <div className="field">
@@ -421,27 +421,27 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
               <p>Name, phone and address were removed on {when(order.detailsRemovedAt)}.</p>
             ) : (
               <>
-            <address>
-              <strong>{order.name}</strong>
-              <br />
-              {order.addressLine1}
-              {order.addressLine2 && (
-                <>
+                <address>
+                  <strong>{order.name}</strong>
                   <br />
-                  {order.addressLine2}
-                </>
-              )}
-              <br />
-              {order.city}, {order.state} <span className="num">{order.pincode}</span>
-              <br />
-              <a className="num" href={`tel:+91${order.phone}`}>
-                +91 {order.phone}
-              </a>
-            </address>
-            {order.source && <p className="muted">Came from: {order.source}</p>}
-            <a className="btn btn-small" href={waLink(`91${order.phone}`, customerMessage(order))} target="_blank" rel="noopener">
-              Message on WhatsApp
-            </a>
+                  {order.addressLine1}
+                  {order.addressLine2 && (
+                    <>
+                      <br />
+                      {order.addressLine2}
+                    </>
+                  )}
+                  <br />
+                  {order.city}, {order.state} <span className="num">{order.pincode}</span>
+                  <br />
+                  <a className="num" href={`tel:+91${order.phone}`}>
+                    +91 {order.phone}
+                  </a>
+                </address>
+                {order.source && <p className="muted">Came from: {order.source}</p>}
+                <a className="btn btn-small" href={waLink(`91${order.phone}`, customerMessage(order))} target="_blank" rel="noopener">
+                  Message on WhatsApp
+                </a>
                 {next.every((to) => to === "refunded" || isBack(to)) && (
                   <button type="button" className="ad-btn ad-remove" disabled={busy} onClick={removeDetails}>
                     Remove customer details

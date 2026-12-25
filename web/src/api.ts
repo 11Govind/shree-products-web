@@ -1,32 +1,5 @@
-import type { DeliverySettings } from "../../shared/pricing";
-import type { Customer, CustomerField, Receipt, Review, ShopText, TrackStep } from "../../shared/orders";
-
-export interface Variant {
-  sku: string;
-  packLabel: string;
-  weightG: number;
-  pricePaise: number;
-  inStock: boolean;
-}
-
-export interface Product {
-  slug: string;
-  name: string;
-  shortName: string;
-  shortDescription: string;
-  ingredients: string;
-  howToEnjoy: string;
-  storageNote: string;
-  nothingAdded: boolean;
-  status: "active" | "coming_soon";
-  variants: Variant[];
-}
-
-export interface Catalogue {
-  products: Product[];
-  delivery: DeliverySettings;
-  shop: ShopText;
-}
+import type { Catalogue } from "../../shared/catalogue";
+import type { Customer, CustomerField, Receipt, Review, TrackStep } from "../../shared/orders";
 
 export class ApiError extends Error {
   constructor(
