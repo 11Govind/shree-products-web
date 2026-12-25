@@ -54,16 +54,32 @@ export interface Limit {
   windowSeconds: number;
 }
 
+/**
+ * The network a visitor is counted by: the full address for IPv4, and the /64
+ * for IPv6, because one IPv6 connection can use any address inside its /64.
+ */
+export function visitorNetwork(ip: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1] as string;
+  if (!ip.includes(":")) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
+}
+
 async function bucketFor(request: Request, limit: Limit): Promise<{ bucket: string; expires: number }> {
   const now = Math.floor(Date.now() / 1000);
   const window = Math.floor(now / limit.windowSeconds);
-  const ip = request.headers.get("cf-connecting-ip") ?? "local";
-  return { bucket: await sha256(`${limit.name}:${window}:${ip}`), expires: (window + 1) * limit.windowSeconds };
+  const network = visitorNetwork(request.headers.get("cf-connecting-ip") ?? "local");
+  return { bucket: await sha256(`${limit.name}:${window}:${network}`), expires: (window + 1) * limit.windowSeconds };
 }
 
-const tooMany = () => new HttpError(429, "Too many tries. Please wait a few minutes and try again.");
-
-/** Counts one hit and refuses when the visitor is over the limit. */
+/**
+ * Counts one hit and refuses when the visitor is over the limit. Counting and
+ * reading are one statement, so requests sent at the same moment cannot slip past.
+ */
 export async function countHit(request: Request, env: Env, limit: Limit): Promise<void> {
   const { bucket, expires } = await bucketFor(request, limit);
   const row = await env.DB.prepare(
@@ -75,12 +91,11 @@ export async function countHit(request: Request, env: Env, limit: Limit): Promis
   if (row?.hits === 1) {
     await env.DB.prepare("DELETE FROM rate_limits WHERE expires_at < ?1").bind(Math.floor(Date.now() / 1000)).run();
   }
-  if ((row?.hits ?? 0) > limit.max) throw tooMany();
+  if ((row?.hits ?? 0) > limit.max) throw new HttpError(429, "Too many tries. Please wait a few minutes and try again.");
 }
 
-/** Refuses when already over the limit, without counting this request. */
-export async function checkLimit(request: Request, env: Env, limit: Limit): Promise<void> {
+/** Starts a visitor's count again, after a correct sign-in. */
+export async function clearHits(request: Request, env: Env, limit: Limit): Promise<void> {
   const { bucket } = await bucketFor(request, limit);
-  const row = await env.DB.prepare("SELECT hits FROM rate_limits WHERE bucket = ?1").bind(bucket).first<{ hits: number }>();
-  if ((row?.hits ?? 0) >= limit.max) throw tooMany();
+  await env.DB.prepare("DELETE FROM rate_limits WHERE bucket = ?1").bind(bucket).run();
 }

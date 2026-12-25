@@ -3,7 +3,7 @@ import { checkCustomer, INDIAN_STATES, type Customer, type CustomerField } from 
 import { formatRupees } from "../../../shared/pricing";
 import { ApiError, placeOrder } from "../api";
 import { MESSAGES } from "../content";
-import { loadDraft, loadSource, saveDraft, saveLastOrder } from "../orderStorage";
+import { checkoutKey, loadDraft, loadSource, saveDraft, saveLastOrder } from "../orderStorage";
 import { LoadState, Totals, WhatsApp } from "../parts";
 import { Link, navigate } from "../router";
 import { useShop } from "../shop";
@@ -16,8 +16,6 @@ export function CheckoutPage() {
   const [errors, setErrors] = useState<Partial<Record<CustomerField, string>>>({});
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
-  // One key per checkout, so pressing the button twice cannot order twice.
-  const clientKey = useRef(crypto.randomUUID());
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => saveDraft(customer), [customer]);
@@ -65,7 +63,7 @@ export function CheckoutPage() {
     setProblem("");
     try {
       const { order } = await placeOrder({
-        clientKey: clientKey.current,
+        clientKey: checkoutKey(),
         lines: quote.lines.map(({ sku, quantity }) => ({ sku, quantity })),
         customer: checked.customer,
         expectedTotalPaise: quote.totalPaise,

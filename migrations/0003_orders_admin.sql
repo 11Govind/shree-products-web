@@ -22,3 +22,14 @@ CREATE TABLE rate_limits (
   hits       INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
+
+-- Who changed a price or stock switch, and when. Order changes are logged in
+-- order_status_history.
+CREATE TABLE variant_changes (
+  id         TEXT PRIMARY KEY,
+  variant_id TEXT NOT NULL REFERENCES variants(id) ON DELETE CASCADE,
+  change     TEXT NOT NULL,
+  actor      TEXT NOT NULL,
+  at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX variant_changes_at ON variant_changes(at);

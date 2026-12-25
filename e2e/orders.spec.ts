@@ -16,6 +16,29 @@ test.describe("placing orders", () => {
     const codes = await Promise.all(replies.map(async (r) => (await r.json()).order.code));
     expect(new Set(codes).size).toBe(1);
   });
+  test("ORD-07 trying again with corrected details updates the one order", async ({ request }) => {
+    const clientKey = crypto.randomUUID();
+    const first = (await (await order(request, { clientKey })).json()).order;
+    const fixed = { ...customer, phone: "9876511111", addressLine1: "99 Correct Road" };
+    const again = await order(request, { clientKey, customer: fixed, lines: [{ sku: "papaya-100g", quantity: 1 }], expectedTotalPaise: 23000 });
+    const { order: second } = await again.json();
+    expect(second).toMatchObject({ code: first.code, totalPaise: 23000 });
+    expect(second.lines).toHaveLength(1);
+
+    const login = await request.post("/api/admin/login", { data: { password: ADMIN_PASSWORD } });
+    const headers = { cookie: login.headers()["set-cookie"]!.split(";")[0]! };
+    const saved = await (await request.get(`/api/admin/orders/${first.code}`, { headers })).json();
+    expect(saved).toMatchObject({ addressLine1: "99 Correct Road", phone: "9876511111", totalPaise: 23000 });
+
+    // Once the owner has acted on it, the customer can no longer change it.
+    await request.post(`/api/admin/orders/${first.code}/status`, { headers, data: { from: "pending", to: "paid" } });
+    const late = await order(request, { clientKey, customer: { ...fixed, addressLine1: "1 Late Lane" }, lines: [{ sku: "papaya-100g", quantity: 1 }], expectedTotalPaise: 23000 });
+    expect(late.status()).toBe(409);
+    expect((await late.json()).error).toContain(first.code);
+    const kept = await (await request.get(`/api/admin/orders/${first.code}`, { headers })).json();
+    expect(kept).toMatchObject({ addressLine1: "99 Correct Road", totalPaise: 23000 });
+    expect(kept.lines).toHaveLength(1);
+  });
   test("ORD-03 a total the customer did not see is refused", async ({ request }) => {
     const res = await order(request, { expectedTotalPaise: 100 });
     expect(res.status()).toBe(409);
@@ -101,10 +124,29 @@ test.describe("admin access", () => {
     expect((await pack({ active: true })).status()).toBe(200);
   });
 
+  test("ADM-02 undo keeps the placed time, and price changes are logged", async ({ request }) => {
+    const login = await request.post("/api/admin/login", { data: { password: ADMIN_PASSWORD } });
+    const headers = { cookie: login.headers()["set-cookie"]!.split(";")[0]! };
+    const { order: o } = await (await order(request)).json();
+    for (const [from, to] of [["pending", "paid"], ["paid", "pending"]]) {
+      expect((await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } })).status()).toBe(200);
+    }
+    const tracked = await (await request.post("/api/orders/track", { data: { code: o.code, phone: customer.phone } })).json();
+    expect(tracked.steps[0].at).toBe(o.createdAt);
+
+    const price = async (pricePaise: number) =>
+      (await (await request.patch("/api/admin/variants/banana-100g", { headers, data: { pricePaise } })).json()).changes[0].change;
+    expect(await price(13000)).toBe("Price ₹120 → ₹130");
+    expect(await price(12000)).toBe("Price ₹130 → ₹120");
+  });
+
   test("SEC-23 repeated wrong passwords are locked out", async ({ request }) => {
-    const codes: number[] = [];
-    for (let i = 0; i < 11; i++) codes.push((await request.post("/api/admin/login", { data: { password: "wrong" } })).status());
-    expect(codes[0]).toBe(401);
-    expect(codes.at(-1)).toBe(429);
+    // Sent together, so a check made before counting would let them all in.
+    const tries = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => request.post("/api/admin/login", { data: { password: `wrong-${i}` } }).then((r) => r.status())),
+    );
+    expect(tries.filter((s) => s === 401)).toHaveLength(10);
+    expect(tries.filter((s) => s === 429)).toHaveLength(30);
+    expect((await request.post("/api/admin/login", { data: { password: ADMIN_PASSWORD } })).status()).toBe(429);
   });
 });

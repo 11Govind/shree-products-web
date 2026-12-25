@@ -19,8 +19,10 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await expect(wa).toHaveAttribute("href", /wa\.me\/919876543210/);
 
   await page.getByLabel("UPI payment reference").fill("UTR9");
+  await page.getByLabel("Private note").fill("Call after 6pm");
   await page.getByRole("button", { name: "Mark as paid" }).click();
   await expect(page.getByRole("status")).toHaveText("Order is now paid.");
+  await expect(page.getByLabel("Private note")).toHaveValue("Call after 6pm"); // typed but not saved first
   await page.getByRole("button", { name: "Start packing" }).click();
   await page.getByLabel("India Post tracking number").fill("EK1IN");
   await page.getByRole("button", { name: "Mark as shipped" }).click();
@@ -28,6 +30,7 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await expect(page.getByRole("status")).toHaveText("Order is now delivered.");
   await page.reload();
   await expect(page.getByText("Shipped → Delivered")).toBeVisible();
+  await expect(page.getByLabel("Private note")).toHaveValue("Call after 6pm");
 
   await page.getByRole("link", { name: "Prices and stock" }).click();
   await page.getByLabel("Price of Dried Papaya in rupees").fill("155");

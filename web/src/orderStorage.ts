@@ -3,6 +3,7 @@ import type { Customer, Receipt } from "../../shared/orders";
 
 const DRAFT = "shree.checkout.v1";
 const LAST = "shree.lastOrder.v1";
+const KEY = "shree.checkoutKey.v1";
 const SOURCE = "shreeSource";
 
 function read<T>(key: string): T | null {
@@ -25,6 +26,18 @@ export const EMPTY_CUSTOMER: Customer = { name: "", phone: "", addressLine1: "",
 export const loadDraft = (): Customer => ({ ...EMPTY_CUSTOMER, ...read<Partial<Customer>>(DRAFT) });
 export const saveDraft = (customer: Customer): void => write(DRAFT, customer);
 
+let currentKey: string | null = null;
+
+/**
+ * One key per order, kept until that order is confirmed. If a reply is lost,
+ * trying again, even after leaving checkout, corrects the same order.
+ */
+export function checkoutKey(): string {
+  currentKey ??= read<string>(KEY) ?? crypto.randomUUID();
+  write(KEY, currentKey);
+  return currentKey;
+}
+
 export interface LastOrder {
   receipt: Receipt;
   customer: Customer;
@@ -33,7 +46,12 @@ export const loadLastOrder = (code: string): LastOrder | null => {
   const last = read<LastOrder>(LAST);
   return last?.receipt?.code === code ? last : null;
 };
-export const saveLastOrder = (order: LastOrder): void => write(LAST, order);
+/** Keeps the confirmed order for the thank-you page; the next order gets a new key. */
+export function saveLastOrder(order: LastOrder): void {
+  write(LAST, order);
+  currentKey = null;
+  write(KEY, null);
+}
 
 /** ?ref=instagram on the first page, kept for the order, as on the live site. */
 export function rememberSource(): void {

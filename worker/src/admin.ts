@@ -1,8 +1,9 @@
 // The admin back office API. One owner password (a Worker secret), a session
-// cookie the page's scripts cannot read, and an audit line for every change.
+// cookie the page's scripts cannot read, and a log line for every change.
 
 import { canMove, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
-import { checkLimit, countHit, HttpError, json, readJson, sha256, type Env } from "./http";
+import { formatRupees } from "../../shared/pricing";
+import { clearHits, countHit, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
 const COOKIE = "__Host-shree_admin";
@@ -40,13 +41,11 @@ async function samePassword(given: string, expected: string): Promise<boolean> {
 
 export async function login(request: Request, env: Env): Promise<Response> {
   const expected = password(env);
-  await checkLimit(request, env, LOGIN_LIMIT);
+  await countHit(request, env, LOGIN_LIMIT); // before the password is looked at
   const body = await readJson(request);
   const given = typeof body.password === "string" ? body.password : "";
-  if (!(await samePassword(given, expected))) {
-    await countHit(request, env, LOGIN_LIMIT);
-    throw new HttpError(401, "That password is not right.");
-  }
+  if (!(await samePassword(given, expected))) throw new HttpError(401, "That password is not right.");
+  await clearHits(request, env, LOGIN_LIMIT);
   const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const now = Math.floor(Date.now() / 1000);
   await env.DB.batch([
@@ -140,6 +139,30 @@ export async function getOrder(_request: Request, env: Env, code: string): Promi
   return json({ ...order, lines, history: history.results });
 }
 
+interface Details {
+  paymentReference: string | null;
+  trackingNumber: string | null;
+  adminNote: string | null;
+  /** Names of the details that differ from what is saved, for the history. */
+  changed: string;
+}
+
+/** Reads the editable details. null means "not sent": keep what is saved. */
+function readDetails(body: Record<string, unknown>, order: AdminOrder): Details {
+  const paymentReference = text(body.paymentReference, 60) ?? null;
+  const trackingNumber = text(body.trackingNumber, 40) ?? null;
+  const adminNote = text(body.adminNote, 1000) ?? null;
+  const changed = [
+    ["payment reference", paymentReference, order.paymentReference],
+    ["tracking number", trackingNumber, order.trackingNumber],
+    ["private note", adminNote, order.adminNote],
+  ]
+    .filter(([, sent, saved]) => sent !== null && sent !== (saved ?? ""))
+    .map(([name]) => name)
+    .join(", ");
+  return { paymentReference, trackingNumber, adminNote, changed: changed && `Changed: ${changed}` };
+}
+
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 /** Moves an order to its next step, with a history line, or changes nothing. */
@@ -148,33 +171,41 @@ export async function moveOrder(request: Request, env: Env, code: string): Promi
   const { from, to } = body;
   if (!isOrderStatus(from) || !isOrderStatus(to) || !canMove(from, to)) throw new HttpError(400, "That change is not allowed.");
   const order = await findOrder(env, code);
+  const details = readDetails(body, order);
   // Both statements only act while the order is still where the admin saw it.
   const [, updated] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
        SELECT ?1, id, status, ?2, ?3, 'admin' FROM orders WHERE id = ?4 AND status = ?5`,
-    ).bind(crypto.randomUUID(), to, text(body.note, 300) ?? "", order.id, from),
+    ).bind(crypto.randomUUID(), to, details.changed, order.id, from),
     env.DB.prepare(
       `UPDATE orders SET status = ?1, updated_at = ${NOW},
          payment_reference = COALESCE(?2, payment_reference), tracking_number = COALESCE(?3, tracking_number),
+         admin_note = COALESCE(?6, admin_note),
          shipped_at = CASE WHEN ?1 = 'shipped' AND ?5 != 'delivered' THEN ${NOW} ELSE shipped_at END,
          delivered_at = CASE WHEN ?1 = 'delivered' THEN ${NOW} WHEN ?1 = 'shipped' THEN NULL ELSE delivered_at END
        WHERE id = ?4 AND status = ?5`,
-    ).bind(to, text(body.paymentReference, 60) || null, text(body.trackingNumber, 40) || null, order.id, from),
+    ).bind(to, details.paymentReference, details.trackingNumber, order.id, from, details.adminNote),
   ]);
   if (updated?.meta.changes !== 1) throw new HttpError(409, "This order was changed somewhere else. Reload it and try again.");
   return getOrder(request, env, code);
 }
 
 export async function editOrder(request: Request, env: Env, code: string): Promise<Response> {
-  const body = await readJson(request);
   const order = await findOrder(env, code);
-  await env.DB.prepare(
-    `UPDATE orders SET payment_reference = COALESCE(?1, payment_reference), tracking_number = COALESCE(?2, tracking_number),
-       admin_note = COALESCE(?3, admin_note), updated_at = ${NOW} WHERE id = ?4`,
-  )
-    .bind(text(body.paymentReference, 60) ?? null, text(body.trackingNumber, 40) ?? null, text(body.adminNote, 1000) ?? null, order.id)
-    .run();
+  const details = readDetails(await readJson(request), order);
+  if (details.changed) {
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE orders SET payment_reference = COALESCE(?1, payment_reference), tracking_number = COALESCE(?2, tracking_number),
+           admin_note = COALESCE(?3, admin_note), updated_at = ${NOW} WHERE id = ?4`,
+      ).bind(details.paymentReference, details.trackingNumber, details.adminNote, order.id),
+      env.DB.prepare(
+        `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+         SELECT ?1, id, status, status, ?2, 'admin' FROM orders WHERE id = ?3`,
+      ).bind(crypto.randomUUID(), details.changed, order.id),
+    ]);
+  }
   return getOrder(request, env, code);
 }
 
@@ -185,16 +216,33 @@ export function csvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+const EXPORT_BATCH = 1000;
+const EXPORT_BATCHES = 40; // the free plan allows 50 database calls per request
+
 export async function exportOrders(_request: Request, env: Env): Promise<Response> {
-  const { results } = await env.DB.prepare(
-    `SELECT o.code, o.created_at, o.status, o.customer_name, o.phone, o.address_line1, o.address_line2, o.city, o.state, o.pincode,
-            (SELECT group_concat(quantity || ' x ' || product_name || ' ' || pack_label, '; ') FROM order_items WHERE order_id = o.id) AS items,
-            o.subtotal_paise / 100.0 AS subtotal, o.delivery_paise / 100.0 AS delivery, o.total_paise / 100.0 AS total,
-            o.payment_reference, o.tracking_number
-     FROM orders o ORDER BY o.created_at DESC LIMIT 5000`,
-  ).all<Record<string, unknown>>();
   const head = ["Order", "Placed (UTC)", "Status", "Name", "Phone", "Address 1", "Address 2", "City", "State", "PIN code", "Items", "Subtotal", "Delivery", "Total", "Payment reference", "Tracking number"];
-  const lines = [head.map(csvCell).join(","), ...results.map((row) => Object.values(row).map(csvCell).join(","))];
+  const lines = [head.map(csvCell).join(",")];
+  let before = Number.MAX_SAFE_INTEGER;
+  for (let batch = 0; ; batch++) {
+    if (batch === EXPORT_BATCHES) {
+      lines.push(csvCell(`Only the newest ${EXPORT_BATCH * EXPORT_BATCHES} orders are in this file.`));
+      break;
+    }
+    const { results } = await env.DB.prepare(
+      `SELECT o.rowid AS row, o.code, o.created_at, o.status, o.customer_name, o.phone, o.address_line1, o.address_line2, o.city, o.state, o.pincode,
+              (SELECT group_concat(quantity || ' x ' || product_name || ' ' || pack_label, '; ') FROM order_items WHERE order_id = o.id) AS items,
+              o.subtotal_paise / 100.0 AS subtotal, o.delivery_paise / 100.0 AS delivery, o.total_paise / 100.0 AS total,
+              o.payment_reference, o.tracking_number
+       FROM orders o WHERE o.rowid < ?1 ORDER BY o.rowid DESC LIMIT ${EXPORT_BATCH}`,
+    )
+      .bind(before)
+      .all<{ row: number } & Record<string, unknown>>();
+    for (const { row, ...cells } of results) {
+      lines.push(Object.values(cells).map(csvCell).join(","));
+      before = row;
+    }
+    if (results.length < EXPORT_BATCH) break;
+  }
   return new Response(`\ufeff${lines.join("\r\n")}\r\n`, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
@@ -206,11 +254,17 @@ export async function exportOrders(_request: Request, env: Env): Promise<Respons
 }
 
 export async function listVariants(_request: Request, env: Env): Promise<Response> {
-  const { results } = await env.DB.prepare(
-    `SELECT v.sku, p.name, v.pack_label AS packLabel, v.price_paise AS pricePaise, v.active
-     FROM variants v JOIN products p ON p.id = v.product_id ORDER BY p.sort_order, v.price_paise`,
-  ).all<{ active: number }>();
-  return json({ variants: results.map((v) => ({ ...v, active: v.active === 1 })) });
+  const [variants, changes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT v.sku, p.name, v.pack_label AS packLabel, v.price_paise AS pricePaise, v.active
+       FROM variants v JOIN products p ON p.id = v.product_id ORDER BY p.sort_order, v.price_paise`,
+    ).all<{ active: number }>(),
+    env.DB.prepare(
+      `SELECT p.name, c.change, c.at FROM variant_changes c JOIN variants v ON v.id = c.variant_id JOIN products p ON p.id = v.product_id
+       ORDER BY c.at DESC, c.rowid DESC LIMIT 20`,
+    ).all(),
+  ]);
+  return json({ variants: variants.results.map((v) => ({ ...v, active: v.active === 1 })), changes: changes.results });
 }
 
 export async function editVariant(request: Request, env: Env, sku: string): Promise<Response> {
@@ -219,9 +273,21 @@ export async function editVariant(request: Request, env: Env, sku: string): Prom
     throw new HttpError(400, "Enter a price between ₹1 and ₹10,000.");
   }
   if (active !== undefined && typeof active !== "boolean") throw new HttpError(400, "Choose in stock or sold out.");
-  const done = await env.DB.prepare("UPDATE variants SET price_paise = COALESCE(?1, price_paise), active = COALESCE(?2, active) WHERE sku = ?3")
-    .bind(pricePaise ?? null, active === undefined ? null : active ? 1 : 0, sku)
-    .run();
-  if (done.meta.changes !== 1) throw new HttpError(404, "No such pack.");
+  const old = await env.DB.prepare("SELECT id, price_paise, active FROM variants WHERE sku = ?1").bind(sku).first<{ id: string; price_paise: number; active: number }>();
+  if (!old) throw new HttpError(404, "No such pack.");
+
+  const changes: string[] = [];
+  if (pricePaise !== undefined && pricePaise !== old.price_paise) {
+    changes.push(`Price ${formatRupees(old.price_paise)} → ${formatRupees(pricePaise as number)}`);
+  }
+  if (active !== undefined && active !== (old.active === 1)) changes.push(active ? "In stock" : "Sold out");
+  if (changes.length > 0) {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE variants SET price_paise = COALESCE(?1, price_paise), active = COALESCE(?2, active) WHERE id = ?3")
+        .bind(pricePaise ?? null, active === undefined ? null : active ? 1 : 0, old.id),
+      env.DB.prepare("INSERT INTO variant_changes (id, variant_id, change, actor) VALUES (?1, ?2, ?3, 'admin')")
+        .bind(crypto.randomUUID(), old.id, changes.join(", ")),
+    ]);
+  }
   return listVariants(request, env);
 }

@@ -47,6 +47,11 @@ interface PackRow {
   active: boolean;
 }
 
+interface PackList {
+  variants: PackRow[];
+  changes: Array<{ name: string; change: string; at: string }>;
+}
+
 const when = (at: string) =>
   new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 const reason = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong. Please try again.");
@@ -339,7 +344,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   const move = (to: OrderStatus) => {
     if ((to === "cancelled" || to === "refunded") && !window.confirm(`${ACTION[to]}: ${order.code}?`)) return;
     void run(
-      () => api(`/api/admin/orders/${code}/status`, { method: "POST", body: { from: order.status, to, paymentReference: form.paymentReference, trackingNumber: form.trackingNumber } }),
+      () => api(`/api/admin/orders/${code}/status`, { method: "POST", body: { from: order.status, to, ...form } }),
       `Order is now ${STATUS_LABEL[to].toLowerCase()}.`,
     );
   };
@@ -418,7 +423,8 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
             <ol className="ad-history">
               {order.history.map((h, i) => (
                 <li key={i}>
-                  <strong>{h.from === null ? "Order placed" : `${STATUS_LABEL[h.from]} → ${STATUS_LABEL[h.to]}`}</strong>
+                  <strong>{h.from === null ? "Order placed" : h.from === h.to ? h.note : `${STATUS_LABEL[h.from]} → ${STATUS_LABEL[h.to]}`}</strong>
+                  {h.from !== h.to && h.note && <span>{h.note}</span>}
                   <span className="muted num">
                     {when(h.at)}, by {h.actor}
                   </span>
@@ -464,16 +470,18 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
 
 function Packs({ signedOut }: { signedOut: SignedOut }) {
   const [packs, setPacks] = useState<PackRow[] | null>(null);
+  const [changes, setChanges] = useState<PackList["changes"]>([]);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
 
-  const show = useCallback(({ variants }: { variants: PackRow[] }) => {
+  const show = useCallback(({ variants, changes }: PackList) => {
     setPacks(variants);
+    setChanges(changes);
     setPrices(Object.fromEntries(variants.map((v) => [v.sku, String(v.pricePaise / 100)])));
   }, []);
   useEffect(() => {
-    api<{ variants: PackRow[] }>("/api/admin/variants").then(show, (error: unknown) => {
+    api<PackList>("/api/admin/variants").then(show, (error: unknown) => {
       if (!signedOut(error)) setProblem(reason(error));
     });
   }, [show, signedOut]);
@@ -541,6 +549,21 @@ function Packs({ signedOut }: { signedOut: SignedOut }) {
         <p className="problem" role="alert">
           {problem}
         </p>
+      )}
+      {changes.length > 0 && (
+        <section className="ad-changes">
+          <h2>Recent changes</h2>
+          <ol className="ad-history">
+            {changes.map((c, i) => (
+              <li key={i}>
+                <strong>
+                  {c.name}: {c.change}
+                </strong>
+                <span className="muted num">{when(c.at)}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
     </>
   );

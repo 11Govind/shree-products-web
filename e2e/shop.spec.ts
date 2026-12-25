@@ -167,3 +167,35 @@ test("UI-21 losing the connection keeps the form, and trying again orders once",
   await page.getByRole("button", { name: /Place order/ }).click();
   await expect(page.locator(".order-code strong")).toHaveText(first);
 });
+
+test("UI-22 a lost reply, then leaving checkout and correcting the address, still makes one order", async ({ page }) => {
+  await add(page, "Banana").click();
+  await page.goto("/checkout");
+  await page.getByLabel("Full name").fill("Correct Test");
+  await page.getByLabel("Mobile number").fill("9876500003");
+  await page.getByLabel("PIN code").fill("581334");
+  await page.getByLabel("House, street").fill("1 Wrong Road");
+  await page.getByLabel("Town or city").fill("Honnavar");
+  await page.getByLabel("State").selectOption("Karnataka");
+  let first = "";
+  await page.route("**/api/orders", async (route) => {
+    first = (await (await route.fetch()).json()).order.code;
+    await route.abort();
+  });
+  await page.getByRole("button", { name: /Place order/ }).click();
+  await expect(page.getByRole("alert")).toContainText("No connection");
+  await page.unroute("**/api/orders");
+  await page.goto("/cart");
+  await page.getByRole("link", { name: /Checkout/ }).click();
+  await page.getByLabel("House, street").fill("2 Right Road");
+  await page.getByRole("button", { name: /Place order/ }).click();
+  await expect(page.locator(".order-code strong")).toHaveText(first);
+  await expect(page.getByText("2 Right Road")).toBeVisible();
+
+  // The next order is a new one.
+  await page.goto("/");
+  await add(page, "Papaya").click();
+  await page.goto("/checkout");
+  await page.getByRole("button", { name: /Place order/ }).click();
+  await expect(page.locator(".order-code strong")).not.toHaveText(first);
+});
