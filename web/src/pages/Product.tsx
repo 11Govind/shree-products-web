@@ -1,12 +1,14 @@
 import { formatRupees } from "../../../shared/pricing";
 import { FSSAI } from "../content";
 import { FruitPhoto, fruitColour, isPackPhoto, LoadState, PackFacts, Quantity, Thumb, VegMark, WhatsApp } from "../parts";
-import { Link } from "../router";
+import { Link, usePageTitle } from "../router";
 import { useShop } from "../shop";
 import { NotFound } from "./NotFound";
 
 export function ProductPage({ slug }: { slug: string }) {
   const { catalogue, packs } = useShop();
+  const pack = packs.find((p) => p.product.slug === slug);
+  usePageTitle(pack ? `${pack.product.name}, ${pack.variant.packLabel} | Shree Phalamrtha` : "Dried fruit | Shree Phalamrtha");
   if (!catalogue) {
     return (
       <main className="page wrap">
@@ -14,7 +16,6 @@ export function ProductPage({ slug }: { slug: string }) {
       </main>
     );
   }
-  const pack = packs.find((p) => p.product.slug === slug);
   if (!pack) return <NotFound />;
   const { product, variant } = pack;
   const others = packs.filter((p) => p !== pack);

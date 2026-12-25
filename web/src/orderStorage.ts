@@ -38,7 +38,7 @@ export function checkoutKey(): string {
   return currentKey;
 }
 
-interface LastOrder {
+export interface LastOrder {
   receipt: Receipt;
   customer: Customer;
 }

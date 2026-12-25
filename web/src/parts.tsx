@@ -177,9 +177,9 @@ export function Header() {
   return (
     <header className="bar">
       <div className="bar-inner">
-        <Link href="/" className="brand" aria-label="Shree Phalamruta, home">
+        <Link href="/" className="brand" aria-label="Shree Phalamrtha, home">
           <BrandMark />
-          <span>Shree Phalamruta</span>
+          <span>Shree Phalamrtha</span>
         </Link>
         <nav className="bar-links" aria-label="Sections">
           <Link href="/#fruits">Fruits</Link>
@@ -217,7 +217,7 @@ export function Footer() {
       <div className="wrap footer-inner">
         <div className="brand">
           <BrandMark size={30} />
-          <span>Shree Phalamruta</span>
+          <span>Shree Phalamrtha</span>
         </div>
         <address className="footer-facts">
           Made and sold by Shree Products

@@ -65,3 +65,4 @@
   .ad-table td[data-label]::after { content: " packs"; }
 }
 .ad-changes { margin-top: 28px; }
+.ad-notice { margin-bottom: 16px; padding: 12px 14px; background: var(--banana); }

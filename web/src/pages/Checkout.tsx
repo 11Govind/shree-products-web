@@ -5,13 +5,14 @@ import { ApiError, placeOrder } from "../api";
 import { MESSAGES } from "../content";
 import { checkoutKey, loadDraft, loadSource, saveDraft, saveLastOrder } from "../orderStorage";
 import { LoadState, OrderLines, Problem, Totals, WhatsApp } from "../parts";
-import { Link, navigate } from "../router";
-import { useShop } from "../shop";
+import { Link, navigate, usePageTitle } from "../router";
+import { soldOutText, useShop } from "../shop";
 
 const FIELDS: CustomerField[] = ["name", "phone", "pincode", "addressLine1", "addressLine2", "city", "state"];
 
 export function CheckoutPage() {
-  const { catalogue, quote, emptyCart, reload } = useShop();
+  const { catalogue, quote, soldOut, emptyCart, reload } = useShop();
+  usePageTitle("Checkout | Shree Phalamrtha");
   const [customer, setCustomer] = useState<Customer>(loadDraft);
   const [errors, setErrors] = useState<Partial<Record<CustomerField, string>>>({});
   const [problem, setProblem] = useState("");
@@ -32,9 +33,9 @@ export function CheckoutPage() {
     return (
       <main className="page wrap narrow">
         <h1>Nothing to check out yet.</h1>
-        <p className="lede">Your cart is empty.</p>
+        {soldOut.length > 0 ? <Problem>{soldOutText(soldOut)}</Problem> : <p className="lede">Your cart is empty.</p>}
         <Link className="btn" href="/#fruits">
-          Choose your packs
+          {soldOut.length > 0 ? "Choose another fruit" : "Choose your packs"}
         </Link>
       </main>
     );
@@ -91,6 +92,7 @@ export function CheckoutPage() {
         onBlur={() => leave(name)}
         aria-invalid={errors[name] ? true : undefined}
         aria-describedby={`c-${name}-help`}
+        required={name !== "addressLine2"}
         {...props}
       />
       <p id={`c-${name}-help`} className={errors[name] ? "error" : "hint"}>
@@ -122,6 +124,7 @@ export function CheckoutPage() {
                 id="c-state"
                 name="state"
                 autoComplete="address-level1"
+                required
                 value={customer.state}
                 onChange={(e) => set("state", e.target.value)}
                 aria-invalid={errors.state ? true : undefined}
@@ -141,6 +144,7 @@ export function CheckoutPage() {
         <aside className="panel" aria-label="Order summary">
           <OrderLines lines={quote.lines} />
           <Totals quote={quote} />
+          {soldOut.length > 0 && <p>{soldOutText(soldOut)} Not part of this order.</p>}
           {quote.nudge && <p className="nudge">{quote.nudge}</p>}
           <ul className="assure">
             <li>Nothing to pay now.</li>

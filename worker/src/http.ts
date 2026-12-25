@@ -5,6 +5,10 @@ export interface Env {
   DB: D1Database;
   /** Worker secret set in the Cloudflare dashboard. Admin stays closed without it. */
   ADMIN_PASSWORD?: string;
+  /** Worker secret for order emails. Without it no email is sent. */
+  RESEND_API_KEY?: string;
+  /** Worker secret: where order emails go. Kept out of the repository, which may be public. */
+  ALERT_EMAIL?: string;
 }
 
 const API_HEADERS = {

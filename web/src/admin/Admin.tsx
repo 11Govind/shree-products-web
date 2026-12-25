@@ -6,7 +6,7 @@ import { formatRupees } from "../../../shared/pricing";
 import { api, ApiError } from "../api";
 import { BrandMark } from "../BrandMark";
 import { OrderLines, Problem } from "../parts";
-import { Link, navigate } from "../router";
+import { Link, navigate, usePageTitle } from "../router";
 import "./admin.css";
 
 interface OrderSummary {
@@ -62,17 +62,23 @@ type SignedOut = (error: unknown) => boolean;
 export default function Admin({ path }: { path: string }) {
   const [session, setSession] = useState<"checking" | "in" | "out">("checking");
   const [setup, setSetup] = useState("");
+  const [alertsOn, setAlertsOn] = useState(true);
+  const order = /^\/admin\/orders\/([A-Z0-9-]+)$/.exec(path);
+  usePageTitle(`${order ? order[1] : path === "/admin/packs" ? "Prices and stock" : "Orders"} | Shree admin`);
 
   useEffect(() => {
-    document.title = "Orders | Shree Products admin";
-    api("/api/admin/session").then(
-      () => setSession("in"),
+    if (session !== "checking") return;
+    api<{ alertsOn: boolean }>("/api/admin/session").then(
+      (data) => {
+        setAlertsOn(data.alertsOn);
+        setSession("in");
+      },
       (error: unknown) => {
         if (error instanceof ApiError && error.status !== 401) setSetup(error.message);
         setSession("out");
       },
     );
-  }, []);
+  }, [session]);
 
   const signedOut: SignedOut = useCallback((error) => {
     const out = error instanceof ApiError && error.status === 401;
@@ -81,9 +87,8 @@ export default function Admin({ path }: { path: string }) {
   }, []);
 
   if (session === "checking") return <p className="ad-page">Loading…</p>;
-  if (session === "out") return <Login setup={setup} onDone={() => setSession("in")} />;
+  if (session === "out") return <Login setup={setup} onDone={() => setSession("checking")} />;
 
-  const order = /^\/admin\/orders\/([A-Z0-9-]+)$/.exec(path);
   const leave = () => {
     void api("/api/admin/logout", { method: "POST", body: {} }).finally(() => setSession("out"));
   };
@@ -107,6 +112,11 @@ export default function Admin({ path }: { path: string }) {
         </nav>
       </header>
       <main className="ad-page">
+        {!alertsOn && (
+          <p className="ad-notice">
+            <strong>Email alerts are off.</strong> Check this page for new orders until the ALERT_EMAIL and RESEND_API_KEY secrets are added in Cloudflare.
+          </p>
+        )}
         {order ? <Detail key={order[1]} code={order[1]!} signedOut={signedOut} /> : path === "/admin/packs" ? <Packs signedOut={signedOut} /> : <Orders signedOut={signedOut} />}
       </main>
     </>

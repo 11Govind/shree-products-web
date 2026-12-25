@@ -37,24 +37,51 @@ export class ApiError extends Error {
   }
 }
 
+/** How long to wait on a weak connection before letting the customer try again. */
+const TIMEOUT_MS = 15_000;
+
 /** Calls the API and turns every failure into a readable ApiError. */
 export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; fresh?: boolean } = {}): Promise<T> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    stop();
+  }, TIMEOUT_MS);
+  options.signal?.addEventListener("abort", stop);
+  if (options.signal?.aborted) stop();
+
   let res: Response;
+  let text: string;
   try {
     res = await fetch(path, {
       method: options.method ?? "GET",
-      signal: options.signal,
+      signal: controller.signal,
       cache: options.fresh ? "reload" : "default",
       headers: options.body === undefined ? { accept: "application/json" } : { accept: "application/json", "content-type": "application/json" },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
+    text = await res.text();
   } catch (error) {
     if (options.signal?.aborted) throw error;
+    if (timedOut) throw new ApiError(0, "This is taking too long. Please check your internet and try again.");
     throw new ApiError(0, "No connection. Please check your internet and try again.");
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", stop);
   }
-  const data = (await res.json().catch(() => null)) as (T & { error?: string; fields?: Partial<Record<CustomerField, string>> }) | null;
+  const data = parse(text) as (T & { error?: string; fields?: Partial<Record<CustomerField, string>> }) | null;
   if (!res.ok || data === null) throw new ApiError(res.status, data?.error ?? "Something went wrong. Please try again.", data?.fields);
   return data;
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 export const fetchCatalogue = (signal?: AbortSignal, fresh = false): Promise<Catalogue> => api("/api/products", { signal, fresh });

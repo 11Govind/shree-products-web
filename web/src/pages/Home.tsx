@@ -4,7 +4,7 @@ import { formatRupees } from "../../../shared/pricing";
 import type { Product } from "../api";
 import { FSSAI, MESSAGES, PHONE_DISPLAY, PHOTO_BASE, WHATSAPP } from "../content";
 import { FruitPhoto, fruitColour, isPackPhoto, LoadState, OrderLines, PackFacts, Quantity, Totals, VegMark, WhatsApp } from "../parts";
-import { Link, scrollToHash } from "../router";
+import { Link, scrollToHash, usePageTitle } from "../router";
 import { useShop } from "../shop";
 
 const SLIDES = [
@@ -98,7 +98,7 @@ function Hero() {
           </span>
         </h1>
         <p className="hero-facts">
-          Shree Phalamruta dried fruit from Honnavar, Karnataka: banana (sukeli), pineapple, papaya and chikku. Cut by hand, with no
+          Shree Phalamrtha dried fruit from Honnavar, Karnataka: banana (sukeli), pineapple, papaya and chikku. Cut by hand, with no
           preservatives, colour or oil.
         </p>
         <div className="hero-actions">
@@ -285,6 +285,7 @@ function Questions() {
 
 export function Home() {
   const { catalogue, packs, comingSoon } = useShop();
+  usePageTitle("Shree Phalamrtha dried fruit, from Honnavar | Shree Products");
   // Section links such as /#bulk land correctly once the fruits have loaded.
   useEffect(scrollToHash, [catalogue]);
   return (

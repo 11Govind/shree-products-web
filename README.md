@@ -1,6 +1,6 @@
 # shree-products-web
 
-Online store for **Shree Phalamruta** dried fruit, made by Shree Products in Honnavar, Karnataka.
+Online store for **Shree Phalamrtha** dried fruit, made by Shree Products in Honnavar, Karnataka.
 
 This repository replaces the current one-page site at https://shree-products.com. The live site is not changed by anything here until the owner approves a cut-over.
 
@@ -79,6 +79,9 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - The back office is at `/admin`. It needs a Worker secret named `ADMIN_PASSWORD` (12 or more characters), set in
   Cloudflare under Workers & Pages › shree-products-preview › Settings › Variables and Secrets. Without it the
   admin stays closed. Changing it signs everyone out.
+- New-order emails need two Worker secrets: `ALERT_EMAIL` (where to send them) and `RESEND_API_KEY` (from a free Resend
+  account opened with that same address). Add both as secrets, not plain variables: a deploy removes plain variables
+  that are not in `wrangler.jsonc`. The email has no customer details.
 - For local use: `npx wrangler dev --var ADMIN_PASSWORD:any-long-local-password`.
 - Ordering, tracking and wrong passwords are rate limited per visitor.
 

@@ -11,6 +11,7 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
 
+  await expect(page.getByText("Email alerts are off.")).toBeVisible(); // no key in tests
   await page.getByLabel("Search orders").fill(o.code);
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("link", { name: o.code }).click();

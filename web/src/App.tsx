@@ -8,7 +8,7 @@ import { NotFound } from "./pages/NotFound";
 import { ProductPage } from "./pages/Product";
 import { TrackPage } from "./pages/Track";
 import { Footer, Header, OrderBar } from "./parts";
-import { usePath } from "./router";
+import { useFocusOnNewPage, usePath } from "./router";
 import { ShopProvider } from "./shop";
 
 // Customers never download the back office.
@@ -30,6 +30,7 @@ function page(path: string) {
 
 export function App() {
   const path = usePath().replace(/(.)\/+$/, "$1");
+  useFocusOnNewPage(path);
   if (path === "/admin" || path.startsWith("/admin/")) {
     return (
       <Suspense fallback={<p className="wrap page">Loading…</p>}>

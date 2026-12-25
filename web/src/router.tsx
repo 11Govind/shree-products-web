@@ -1,5 +1,5 @@
 // A small router: page paths plus #section links, no dependency needed.
-import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
 const CHANGED = "shree:navigate";
 
@@ -32,7 +32,32 @@ export function usePath(): string {
 
 export function scrollToHash(): void {
   const id = location.hash.slice(1);
-  if (id) document.getElementById(id)?.scrollIntoView();
+  const target = id ? document.getElementById(id) : null;
+  if (!target) return;
+  target.scrollIntoView();
+  focusOn(target);
+}
+
+function focusOn(target: HTMLElement): void {
+  if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
+
+/** After moving to another page, starts keyboard and screen-reader users at its heading. */
+export function useFocusOnNewPage(path: string): void {
+  const last = useRef(path);
+  useEffect(() => {
+    if (last.current === path) return;
+    last.current = path;
+    const heading = document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("main");
+    if (heading && !location.hash) focusOn(heading);
+  }, [path]);
+}
+
+export function usePageTitle(title: string): void {
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
 }
 
 export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {

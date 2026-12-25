@@ -199,3 +199,62 @@ test("UI-22 a lost reply, then leaving checkout and correcting the address, stil
   await page.getByRole("button", { name: /Place order/ }).click();
   await expect(page.locator(".order-code strong")).not.toHaveText(first);
 });
+
+test("UI-23 every page has its own title, and focus starts at its heading", async ({ page }) => {
+  await page.getByRole("link", { name: "More about papaya" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle("Dried Papaya, 100 g | Shree Phalamrtha");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveTitle("Shree Phalamrtha dried fruit, from Honnavar | Shree Products");
+  for (const [path, title] of [["/cart", "Your cart"], ["/checkout", "Checkout"], ["/track", "Track your order"], ["/nope", "Page not found"]] as const) {
+    await page.goto(path);
+    await expect(page).toHaveTitle(`${title} | Shree Phalamrtha`);
+  }
+});
+
+test("UI-24 carts in two tabs stay the same", async ({ page, context }) => {
+  const other = await context.newPage();
+  await stubPhotos(other);
+  await other.goto("/");
+  await add(page, "Banana").click();
+  await expect(other.locator(".orderbar")).toContainText("1 pack");
+  await add(other, "Papaya").click();
+  await expect(page.locator(".orderbar")).toContainText("2 packs · ₹270");
+  await page.reload();
+  await expect(page.locator(".orderbar")).toContainText("2 packs · ₹270");
+});
+
+test("UI-25 checkout says what sold out, and marks required fields", async ({ page }) => {
+  await add(page, "Chikku").click();
+  await page.goto("/checkout");
+  for (const label of ["Full name", "Mobile number", "PIN code", "House, street", "Town or city", "State"]) {
+    await expect(page.getByLabel(label)).toHaveAttribute("required", "");
+  }
+  await expect(page.getByLabel("Area, landmark (optional)")).not.toHaveAttribute("required", "");
+  await page.route("**/api/products", async (route) => {
+    const body = await (await route.fetch()).json();
+    for (const p of body.products) if (p.slug === "dried-chikku") p.variants[0].inStock = false;
+    await route.fulfill({ json: body });
+  });
+  await page.reload();
+  await expect(page.getByRole("alert")).toHaveText("Dried Chikku is sold out for now.");
+  await expect(page.getByText("Your cart is empty.")).toHaveCount(0);
+});
+
+test("UI-26 a server that never answers lets the customer try again", async ({ page }) => {
+  await add(page, "Banana").click();
+  await page.goto("/checkout");
+  await page.getByLabel("Full name").fill("Slow Test");
+  await page.getByLabel("Mobile number").fill("9876500004");
+  await page.getByLabel("PIN code").fill("581334");
+  await page.getByLabel("House, street").fill("1 Test Road");
+  await page.getByLabel("Town or city").fill("Honnavar");
+  await page.getByLabel("State").selectOption("Karnataka");
+  await page.route("**/api/orders", () => undefined);
+  await page.getByRole("button", { name: /Place order/ }).click();
+  await expect(page.getByRole("alert")).toContainText("This is taking too long", { timeout: 20_000 });
+  await page.unroute("**/api/orders");
+  await page.getByRole("button", { name: /Place order/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Slow.");
+});

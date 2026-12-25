@@ -3,6 +3,7 @@
 
 import { canMove, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
+import { alertsOn } from "./alert";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
@@ -74,6 +75,10 @@ export function guard(handler: Handler): Handler {
     if (!session) throw new HttpError(401, "Please sign in.");
     return handler(request, env, param);
   };
+}
+
+export async function session(_request: Request, env: Env): Promise<Response> {
+  return json({ ok: true, alertsOn: alertsOn(env) });
 }
 
 const text = (value: unknown, max: number): string | undefined =>

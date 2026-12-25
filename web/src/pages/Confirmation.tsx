@@ -1,22 +1,25 @@
 import { useState } from "react";
 import { whatsappOrderText } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
-import { loadLastOrder } from "../orderStorage";
+import { loadLastOrder, type LastOrder } from "../orderStorage";
 import { OrderLines, WhatsApp } from "../parts";
-import { Link } from "../router";
+import { Link, usePageTitle } from "../router";
 import { TrackPage } from "./Track";
 
 export function ConfirmationPage({ code }: { code: string }) {
   const [last] = useState(() => loadLastOrder(code));
-  if (!last) return <TrackPage code={code} />;
-  const { receipt, customer } = last;
+  return last ? <ThankYou {...last} /> : <TrackPage code={code} />;
+}
+
+function ThankYou({ receipt, customer }: LastOrder) {
+  usePageTitle(`Order ${receipt.code} | Shree Phalamrtha`);
   return (
     <main className="page wrap">
       <p className="tick" aria-hidden="true">
         ✓
       </p>
       <h1>Thank you, {customer.name.split(" ")[0]}.</h1>
-      <p className="lede">We have your order. Send it to us on WhatsApp too, and we can confirm it faster.</p>
+      <p className="lede">Your order is saved. Please send it to us on WhatsApp too, so we can confirm it quickly.</p>
       <p className="order-code">
         Order <strong className="num">{receipt.code}</strong>
       </p>

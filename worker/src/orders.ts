@@ -3,6 +3,7 @@
 
 import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt } from "../../shared/orders";
 import type { Quote } from "../../shared/pricing";
+import { alertOwner } from "./alert";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
 import { parseQuoteRequest, type QuoteRequestLine } from "./validate";
@@ -87,7 +88,7 @@ interface NewOrder {
 
 const findByKey = (env: Env, key: string) => env.DB.prepare("SELECT * FROM orders WHERE client_key = ?1").bind(key).first<SavedOrder>();
 
-export async function placeOrder(request: Request, env: Env): Promise<Response> {
+export async function placeOrder(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const body = await readJson(request);
   const key = body.clientKey;
   if (typeof key !== "string" || !/^[0-9a-f-]{36}$/.test(key)) throw new HttpError(400, "Missing order key.");
@@ -114,12 +115,19 @@ export async function placeOrder(request: Request, env: Env): Promise<Response> 
 
   if (!earlier) {
     const source = typeof body.source === "string" && /^[a-z0-9_.-]{1,24}$/.test(body.source) ? body.source : null;
-    if (await createOrder(env, order, source)) return json({ order: await receipt(env, await mustFind(env, key)) }, 201);
+    if (await createOrder(env, order, source)) {
+      const created = await receipt(env, await mustFind(env, key));
+      ctx.waitUntil(alertOwner(env, created, "New", new URL(request.url).origin));
+      return json({ order: created }, 201);
+    }
   }
   // Either a retry, or the same order arrived twice at once and the other won.
   const saved = earlier ?? (await mustFind(env, key));
-  if (earlier || !(await isRepeatOf(saved))) await correctOrder(env, saved, order);
-  return json({ order: await receipt(env, await mustFind(env, key)) });
+  if (!earlier && (await isRepeatOf(saved))) return json({ order: await receipt(env, saved) });
+  await correctOrder(env, saved, order);
+  const corrected = await receipt(env, await mustFind(env, key));
+  ctx.waitUntil(alertOwner(env, corrected, "Corrected", new URL(request.url).origin));
+  return json({ order: corrected });
 }
 
 async function mustFind(env: Env, key: string): Promise<SavedOrder> {

@@ -1,10 +1,11 @@
 import { formatRupees } from "../../../shared/pricing";
 import { LoadState, Quantity, Thumb, Totals } from "../parts";
-import { Link } from "../router";
+import { Link, usePageTitle } from "../router";
 import { packCount, useShop } from "../shop";
 
 export function CartPage() {
   const { catalogue, packs, cart, quote, setQuantity } = useShop();
+  usePageTitle("Your cart | Shree Phalamrtha");
   if (!catalogue || !quote) {
     return (
       <main className="page wrap">

@@ -25,5 +25,5 @@ export const PHOTOS: Record<string, FruitPhoto> = {
   "dried-banana-sukeli": { key: "banana", alt: "Dried banana rounds heaped in a glass bowl, seen from above" },
   "dried-pineapple": { key: "pineapple", alt: "Dried pineapple rings in and around a glass bowl, seen from above" },
   "dried-papaya": { key: "papaya", alt: "Dried papaya strips heaped in a glass bowl, seen from above" },
-  "dried-chikku": { key: "chikku", alt: "The printed pouch of Shree Phalamruta Dried Chikku, 50 g", pack: true },
+  "dried-chikku": { key: "chikku", alt: "The printed pouch of Shree Phalamrtha Dried Chikku, 50 g", pack: true },
 };

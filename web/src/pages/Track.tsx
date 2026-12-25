@@ -4,6 +4,7 @@ import { formatRupees } from "../../../shared/pricing";
 import { ApiError, trackOrder, type Tracking } from "../api";
 import { PHONE_DISPLAY } from "../content";
 import { Problem, WhatsApp } from "../parts";
+import { usePageTitle } from "../router";
 import { packCount } from "../shop";
 
 const STEP_TEXT: Partial<Record<OrderStatus, string>> = {
@@ -26,6 +27,7 @@ const NOW_TEXT: Record<OrderStatus, string> = {
 const when = (at: string) => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export function TrackPage({ code: given = "" }: { code?: string }) {
+  usePageTitle("Track your order | Shree Phalamrtha");
   const [code, setCode] = useState(given);
   const [phone, setPhone] = useState("");
   const [found, setFound] = useState<Tracking | null>(null);

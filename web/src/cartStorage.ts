@@ -36,6 +36,15 @@ export function loadCart(): Cart {
   }
 }
 
+/** Runs when another tab changes the cart. Returns a function that stops it. */
+export function onCartChange(changed: (cart: Cart) => void): () => void {
+  const listen = (event: StorageEvent) => {
+    if (event.key === KEY || event.key === null) changed(loadCart());
+  };
+  window.addEventListener("storage", listen);
+  return () => window.removeEventListener("storage", listen);
+}
+
 export function saveCart(cart: Cart): void {
   const kept = Object.fromEntries(Object.entries(cart).filter(([, q]) => q > 0));
   try {

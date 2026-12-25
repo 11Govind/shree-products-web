@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { MAX_QUANTITY_PER_LINE, quote, type PricedLine, type Quote } from "../../shared/pricing";
 import { ApiError, fetchCatalogue, type Catalogue, type Product, type Variant } from "./api";
-import { loadCart, saveCart, type Cart } from "./cartStorage";
+import { loadCart, onCartChange, saveCart, type Cart } from "./cartStorage";
 
 export interface Pack {
   product: Product;
@@ -14,6 +14,8 @@ interface Shop {
   error: string | null;
   packs: Pack[];
   comingSoon: Product[];
+  /** Names of fruits that are in the cart but cannot be bought now. */
+  soldOut: string[];
   cart: Cart;
   quote: Quote | null;
   setQuantity: (sku: string, quantity: number) => void;
@@ -36,6 +38,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<Cart>(loadCart);
 
   useEffect(() => saveCart(cart), [cart]);
+  useEffect(() => onCartChange(setCart), []);
 
   const load = useCallback(async (signal?: AbortSignal, fresh = false) => {
     try {
@@ -57,6 +60,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     [catalogue],
   );
   const comingSoon = useMemo(() => (catalogue?.products ?? []).filter((p) => p.status === "coming_soon"), [catalogue]);
+
+  const soldOut = useMemo(
+    () => packs.filter((p) => !p.variant.inStock && (cart[p.variant.sku] ?? 0) > 0).map((p) => p.product.name),
+    [packs, cart],
+  );
 
   const priced = useMemo(() => {
     if (!catalogue) return null;
@@ -86,10 +94,13 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(() => load(undefined, true), [load]);
 
   const value = useMemo(
-    () => ({ catalogue, error, packs, comingSoon, cart, quote: priced, setQuantity, addOneOfEach, emptyCart, reload }),
-    [catalogue, error, packs, comingSoon, cart, priced, setQuantity, addOneOfEach, emptyCart, reload],
+    () => ({ catalogue, error, packs, comingSoon, soldOut, cart, quote: priced, setQuantity, addOneOfEach, emptyCart, reload }),
+    [catalogue, error, packs, comingSoon, soldOut, cart, priced, setQuantity, addOneOfEach, emptyCart, reload],
   );
   return <ShopContext value={value}>{children}</ShopContext>;
 }
+
+/** "Dried Chikku is sold out for now." */
+export const soldOutText = (names: string[]): string => `${names.join(" and ")} ${names.length === 1 ? "is" : "are"} sold out for now.`;
 
 export const packCount = (n: number): string => `${n} ${n === 1 ? "pack" : "packs"}`;
