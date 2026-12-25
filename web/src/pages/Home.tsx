@@ -134,7 +134,13 @@ function IngredientHeading({ product }: { product: Product }) {
 }
 
 function Fruits() {
-  const { catalogue, packs, cart, addOneOfEach } = useShop();
+  const { catalogue, packs, cart, addOneOfEach, cancelOneOfEach } = useShop();
+  const eachButton = useRef<HTMLButtonElement>(null);
+  // The button just used is replaced, so keep keyboard focus on its successor.
+  const swap = (change: () => void) => {
+    change();
+    requestAnimationFrame(() => eachButton.current?.focus({ preventScroll: true }));
+  };
   const available = packs.filter((p) => p.variant.inStock);
   const eachTotal = available.reduce((sum, p) => sum + p.variant.pricePaise, 0);
   const hasEach = available.length > 0 && available.every((p) => (cart[p.variant.sku] ?? 0) > 0);
@@ -149,13 +155,19 @@ function Fruits() {
               Delivery by India Post is {formatRupees(catalogue.delivery.deliveryFeePaise)}. Free when you order {catalogue.delivery.freeFromPacks}{" "}
               packs or more.
             </p>
-            {available.length > 1 && (
-              <button type="button" className="btn each" disabled={hasEach} onClick={addOneOfEach}>
-                {hasEach
-                  ? "One of each is in your order"
-                  : `Add one of each: ${formatRupees(eachTotal)}${available.length >= catalogue.delivery.freeFromPacks ? ", free delivery" : ""}`}
-              </button>
-            )}
+            {available.length > 1 &&
+              (hasEach ? (
+                <div className="each each-done">
+                  <p role="status">One of each is in your order</p>
+                  <button ref={eachButton} type="button" className="btn btn-small" aria-label="Cancel one of each" onClick={() => swap(cancelOneOfEach)}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button ref={eachButton} type="button" className="btn each" onClick={() => swap(addOneOfEach)}>
+                  {`Add one of each: ${formatRupees(eachTotal)}${available.length >= catalogue.delivery.freeFromPacks ? ", free delivery" : ""}`}
+                </button>
+              ))}
           </>
         )}
         {packs.map(({ product, variant }) => (

@@ -104,6 +104,7 @@ h2 { max-width: 18ch; margin-bottom: clamp(24px, 4vw, 40px); font-size: clamp(1.
 .pack .pack-name { font-size: 1.25rem; font-stretch: 75%; text-align: right; text-transform: uppercase; }
 .fruits-note { max-width: 40ch; margin: -12px 0 16px; }
 .each { width: 100%; max-width: 420px; margin-bottom: clamp(28px, 5vw, 48px); }
+.each-done { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 52px; padding: 4px 4px 4px 18px; border-radius: 8px; background: var(--tint); font-weight: 700; }
 .qty-add { width: 100%; }
 .qty-step { display: flex; justify-content: space-between; align-items: center; min-height: 56px; border: 2px solid var(--ink); border-radius: 8px; }
 .qty-n { font-size: 1.1875rem; font-weight: 800; font-stretch: 110%; white-space: nowrap; }

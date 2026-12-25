@@ -20,6 +20,8 @@ interface Shop {
   quote: Quote | null;
   setQuantity: (sku: string, quantity: number) => void;
   addOneOfEach: () => void;
+  /** Takes back what addOneOfEach put in; packs chosen before it stay. */
+  cancelOneOfEach: () => void;
   emptyCart: () => void;
   reload: () => Promise<void>;
 }
@@ -95,19 +97,35 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const setQuantity = useCallback((sku: string, quantity: number) => {
     setCart((c) => ({ ...c, [sku]: Math.max(0, Math.min(MAX_QUANTITY_PER_LINE, quantity)) }));
   }, []);
+  // The packs the last "one of each" added. Unknown after a refresh, when
+  // cancelling takes one pack of every fruit out instead.
+  const addedTogether = useRef<string[] | null>(null);
   const addOneOfEach = useCallback(() => {
+    addedTogether.current = packs.filter((p) => p.variant.inStock && !(cart[p.variant.sku] ?? 0)).map((p) => p.variant.sku);
     setCart((c) => {
       const next = { ...c };
       for (const { variant } of packs) if (variant.inStock) next[variant.sku] = Math.max(1, next[variant.sku] ?? 0);
       return next;
     });
+  }, [packs, cart]);
+  const cancelOneOfEach = useCallback(() => {
+    const skus = addedTogether.current ?? packs.map((p) => p.variant.sku);
+    addedTogether.current = null;
+    setCart((c) => {
+      const next = { ...c };
+      for (const sku of skus) next[sku] = Math.max(0, (next[sku] ?? 0) - 1);
+      return next;
+    });
   }, [packs]);
-  const emptyCart = useCallback(() => setCart({}), []);
+  const emptyCart = useCallback(() => {
+    addedTogether.current = null;
+    setCart({});
+  }, []);
   const reload = useCallback(() => load(undefined, true), [load]);
 
   const value = useMemo(
-    () => ({ catalogue, error, packs, comingSoon, soldOut, cart, quote: priced, setQuantity, addOneOfEach, emptyCart, reload }),
-    [catalogue, error, packs, comingSoon, soldOut, cart, priced, setQuantity, addOneOfEach, emptyCart, reload],
+    () => ({ catalogue, error, packs, comingSoon, soldOut, cart, quote: priced, setQuantity, addOneOfEach, cancelOneOfEach, emptyCart, reload }),
+    [catalogue, error, packs, comingSoon, soldOut, cart, priced, setQuantity, addOneOfEach, cancelOneOfEach, emptyCart, reload],
   );
   return <ShopContext value={value}>{children}</ShopContext>;
 }

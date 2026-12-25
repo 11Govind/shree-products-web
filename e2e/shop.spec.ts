@@ -307,3 +307,23 @@ test("UI-28 fast clicks are all counted while a second tab is open", async ({ pa
     for (let i = 0; i < 10; i++) await less(page, "Banana").click();
   }
 });
+
+test("UI-29 one of each can be cancelled, and packs chosen before it stay", async ({ page }) => {
+  await add(page, "Banana").click();
+  await more(page, "Banana").click();
+  await page.getByRole("button", { name: /Add one of each/ }).click();
+  await expect(page.locator(".orderbar")).toContainText("5 packs");
+  const cancel = page.getByRole("button", { name: "Cancel one of each" });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(page.locator(".orderbar")).toContainText("2 packs · ₹240");
+  await expect(page.getByRole("button", { name: /Add one of each/ })).toBeFocused();
+
+  // After a refresh it still works, taking one of every fruit out.
+  await less(page, "Banana").click();
+  await less(page, "Banana").click();
+  await page.getByRole("button", { name: /Add one of each/ }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Cancel one of each" }).click();
+  await expect(page.locator(".orderbar")).toHaveCount(0);
+});
