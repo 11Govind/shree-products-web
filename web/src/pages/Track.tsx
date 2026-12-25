@@ -4,7 +4,7 @@ import type { OrderStatus, TrackStep } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { ApiError, cancelOrder, sendReview, trackOrder, type Tracking } from "../api";
 import { MESSAGES } from "../content";
-import { OrderLines, Problem, WhatsApp } from "../parts";
+import { OrderCode, OrderLines, Problem, WhatsApp } from "../parts";
 import { usePageTitle } from "../router";
 
 const STEP_TEXT: Record<TrackStep, string> = {
@@ -106,8 +106,8 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
   const [title, text] = order.status === "pending" && found.confirmed ? AWAITING_PAYMENT : NOW[order.status];
   return (
     <section className="panel" aria-label="Order status">
+      <OrderCode code={order.code} />
       <div aria-live="polite">
-        <p className="muted num">{order.code}</p>
         <h2>{title}</h2>
         <p>{text}</p>
       </div>
@@ -140,6 +140,11 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
       <p className="muted">
         Going to {found.city}, {found.pincode}
       </p>
+      {(order.status === "pending" || order.status === "paid" || order.status === "processing") && (
+        <p>
+          <WhatsApp text={`Hello Shree Products, please change my order ${order.code}.\nNew address:\nNew mobile number:`}>Change the address or phone number</WhatsApp>
+        </p>
+      )}
       {found.canCancel && <Cancel code={order.code} phone={usedPhone} update={update} refused={setRefused} />}
       <Problem>{refused}</Problem>
       {found.reviewable.length > 0 && <Reviews found={found} phone={usedPhone} update={update} />}

@@ -1,7 +1,7 @@
 // The admin back office API. One owner password (a Worker secret), a session
 // cookie the page's scripts cannot read, and a log line for every change.
 
-import { canMove, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
+import { canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
 import { alertState } from "./alert";
 import { saveShopText, shopSettings } from "./catalogue";
@@ -221,6 +221,26 @@ export async function editOrder(request: Request, env: Env, code: string): Promi
       ).bind(crypto.randomUUID(), details.changed, order.id),
     ]);
   }
+  return getOrder(request, env, code);
+}
+
+/** Changes who an order goes to, until the parcel has been sent. */
+export async function editCustomer(request: Request, env: Env, code: string): Promise<Response> {
+  const { customer: c, errors } = checkCustomer(await readJson(request));
+  if (Object.keys(errors).length > 0) return json({ error: "Please check the highlighted details.", fields: errors }, 422);
+  const order = await findOrder(env, code);
+  const open = "status IN ('pending', 'paid', 'processing') AND details_removed_at IS NULL";
+  const [updated] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE orders SET customer_name = ?2, phone = ?3, address_line1 = ?4, address_line2 = ?5, city = ?6, state = ?7, pincode = ?8, updated_at = ${NOW}
+       WHERE id = ?1 AND ${open}`,
+    ).bind(order.id, c.name, c.phone, c.addressLine1, c.addressLine2, c.city, c.state, c.pincode),
+    env.DB.prepare(
+      `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+       SELECT ?1, id, status, status, 'Name, phone or address changed', 'admin' FROM orders WHERE id = ?2 AND ${open}`,
+    ).bind(crypto.randomUUID(), order.id),
+  ]);
+  if (updated?.meta.changes !== 1) throw new HttpError(409, "The address can be changed only until the parcel is sent.");
   return getOrder(request, env, code);
 }
 

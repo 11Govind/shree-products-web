@@ -68,7 +68,7 @@
 }
 .ad-changes { margin-top: 28px; }
 .ad-notice { margin-bottom: 16px; padding: 12px 14px; background: var(--banana); }
-.ad-remove { margin-top: 10px; }
+.ad-remove { margin: 10px 8px 0 0; }
 .ad-reviews { display: grid; gap: 12px; margin-top: 16px; padding: 0; list-style: none; }
 .ad-reviews > li { display: grid; gap: 14px; }
 .ad-reviews form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; max-width: 560px; }

@@ -45,6 +45,7 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/admin\/orders\.csv$/, { GET: admin.guard(admin.exportOrders) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})$/, { GET: admin.guard(admin.getOrder), PATCH: admin.guard(admin.editOrder) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/status$/, { POST: admin.guard(admin.moveOrder) }],
+  [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/customer$/, { PATCH: admin.guard(admin.editCustomer) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/confirm$/, { POST: admin.guard(admin.confirmOrder) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/remove-details$/, { POST: admin.guard(admin.removeDetails) }],
   [/^\/api\/admin\/reviews$/, { GET: admin.guard(admin.listAllReviews) }],

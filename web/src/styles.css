@@ -259,9 +259,12 @@ h2 + .lede { margin-top: 10px; }
 .assure { padding-left: 1.2em; }
 .assure li { padding: 2px 0; }
 
-.order-code { margin-top: 18px; font-size: 1.1875rem; }
-.order-code strong { display: inline-block; margin-left: 4px; padding: 6px 16px 3px; border-radius: 999px; background: var(--sun); font-family: var(--display); font-size: 1.375rem; line-height: 1.2; white-space: nowrap; }
-.order-code + .muted { margin: 8px 0 18px; }
+.order-number { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 18px; font-size: 1.1875rem; }
+.order-number + .muted { margin: 10px 0 18px; }
+.order-code { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 1.0625rem; }
+/* One tap or click selects the whole number, and the highlight stays inside the shape. */
+.order-code strong { display: grid; align-items: center; min-height: 44px; padding: 4px 18px 0; overflow: hidden; border-radius: 999px; background: var(--sun); font-family: var(--display); font-size: 1.375rem; line-height: 1; white-space: nowrap; user-select: all; }
+.order-code strong::selection { background: var(--leaf); color: #fff; }
 .confirm { margin-top: 44px; }
 .next { display: grid; gap: 10px; padding-left: 1.3em; }
 .track { padding: 0; list-style: none; }

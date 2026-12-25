@@ -7,6 +7,7 @@ import { api, ApiError } from "../api";
 import { BrandMark } from "../BrandMark";
 import { OrderLines, Problem } from "../parts";
 import { Link, navigate, usePageTitle } from "../router";
+import { EditCustomer } from "./EditCustomer";
 import { Numbers, ReviewsAdmin, ShopDetails } from "./More";
 import "./admin.css";
 
@@ -29,7 +30,7 @@ interface OrderList {
   matching: number;
   alerts: "off" | "failed" | "ok";
 }
-interface OrderDetail extends Omit<OrderSummary, "packs" | "confirmed"> {
+export interface OrderDetail extends Omit<OrderSummary, "packs" | "confirmed"> {
   confirmedAt: string | null;
   detailsRemovedAt: string | null;
   addressLine1: string;
@@ -337,6 +338,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   const [problem, setProblem] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const show = useCallback((o: OrderDetail) => {
     setOrder(o);
@@ -419,6 +421,17 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
             <h2>Customer</h2>
             {order.detailsRemovedAt ? (
               <p>Name, phone and address were removed on {when(order.detailsRemovedAt)}.</p>
+            ) : editing ? (
+              <EditCustomer
+                order={order}
+                signedOut={signedOut}
+                onDone={(o) => {
+                  setEditing(false);
+                  if (!o) return;
+                  setOrder(o); // details typed in Manage stay as they are
+                  setSaved("Customer changed.");
+                }}
+              />
             ) : (
               <>
                 <address>
@@ -442,6 +455,11 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
                 <a className="btn btn-small" href={waLink(`91${order.phone}`, customerMessage(order))} target="_blank" rel="noopener">
                   Message on WhatsApp
                 </a>
+                {(order.status === "pending" || order.status === "paid" || order.status === "processing") && (
+                  <button type="button" className="ad-btn ad-remove" disabled={busy} onClick={() => setEditing(true)}>
+                    Edit name, phone or address
+                  </button>
+                )}
                 {next.every((to) => to === "refunded" || isBack(to)) && (
                   <button type="button" className="ad-btn ad-remove" disabled={busy} onClick={removeDetails}>
                     Remove customer details

@@ -370,7 +370,7 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await page.getByLabel("5 stars").check();
   await page.getByLabel("Your review (optional)").fill("Sweet test review");
   await page.getByRole("button", { name: "Send review" }).click();
-  await expect(page.getByRole("status")).toContainText("Your review of Dried Papaya will show after we have checked it.");
+  await expect(page.locator(".review-form").getByRole("status")).toContainText("Your review of Dried Papaya will show after we have checked it.");
 
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
@@ -487,4 +487,32 @@ test("UI-39 the last control on a page is not hidden behind the order bar", asyn
     };
     await expect.poll(covered).toBeLessThanOrEqual(0); // once smooth scrolling ends
   }
+});
+
+test("UI-40 the order number can be copied, also where the browser does not allow it", async ({ page, context, request }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await add(page, "Banana").click();
+  await page.goto("/checkout");
+  await fillCheckout(page, "Copy Test", "9876500010");
+  await page.getByRole("button", { name: /Place order/ }).click();
+  const code = (await page.locator(".order-code strong").textContent())!;
+  const copy = page.getByRole("button", { name: "Copy order number" });
+  await copy.click();
+  await expect(page.getByRole("status")).toHaveText("Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+
+  // Clicking the number selects all of it, with nothing before or after.
+  await page.locator(".order-code strong").click();
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe(code);
+
+  const { order: o } = await (await order(request)).json();
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  const change = await page.getByRole("link", { name: "Change the address or phone number" }).getAttribute("href");
+  expect(new URL(change!).searchParams.get("text")).toContain(`please change my order ${o.code}`);
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await copy.click();
+  await expect(page.getByRole("status")).toHaveText("Selected. Now choose Copy.");
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe(o.code);
 });

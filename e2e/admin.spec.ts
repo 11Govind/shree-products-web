@@ -26,6 +26,14 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await expect(wa).toHaveAttribute("href", /wa\.me\/919876543210/);
 
   await page.getByLabel("Private note").fill("Typed before confirming");
+  await page.getByRole("button", { name: "Edit name, phone or address" }).click();
+  await page.getByLabel("PIN code").fill("12");
+  await page.getByRole("button", { name: "Save customer" }).click();
+  await expect(page.getByText("Enter a 6-digit PIN code.")).toBeVisible();
+  await page.getByLabel("PIN code").fill("577401");
+  await page.getByLabel("House, street").fill("8 Changed Street");
+  await page.getByRole("button", { name: "Save customer" }).click();
+  await expect(page.getByText("8 Changed Street")).toBeVisible();
   await page.getByRole("button", { name: "Confirm order" }).click();
   await expect(page.getByRole("status")).toContainText("Order confirmed.");
   await expect(page.getByText("Awaiting payment")).toBeVisible();

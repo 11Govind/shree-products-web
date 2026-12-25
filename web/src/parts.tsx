@@ -175,6 +175,38 @@ export function OrderLines({ lines, children }: { lines: OrderLine[]; children?:
   );
 }
 
+/** The order number with a button that copies it. */
+export function OrderCode({ code }: { code: string }) {
+  const number = useRef<HTMLElement>(null);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!said) return;
+    const timer = setTimeout(() => setSaid(""), 4000);
+    return () => clearTimeout(timer);
+  }, [said]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setSaid("Copied");
+    } catch {
+      // Some in-app browsers do not allow copying: select it, ready to copy by hand.
+      if (number.current) getSelection()?.selectAllChildren(number.current);
+      setSaid("Selected. Now choose Copy.");
+    }
+  };
+  return (
+    <span className="order-code">
+      <strong ref={number} className="num">
+        {code}
+      </strong>
+      <button type="button" className="btn btn-small btn-line" onClick={() => void copy()}>
+        Copy<span className="sr"> order number</span>
+      </button>
+      <span role="status">{said}</span>
+    </span>
+  );
+}
+
 /** Who makes the fruit, and where. Goes inside an <address>. */
 export function Address() {
   return (

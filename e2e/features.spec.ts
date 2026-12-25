@@ -153,3 +153,20 @@ test("ADM-22 numbers add up visits and paid orders", async ({ request }) => {
   expect(after.orders.placed - before.orders.placed).toBe(1);
   expect(after.orders.takingsPaise - before.orders.takingsPaise).toBe(48000);
 });
+
+test("ADM-24 the owner can change the phone and address until the parcel is sent", async ({ request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  const change = (data: unknown) => request.patch(`/api/admin/orders/${o.code}/customer`, { headers, data });
+  const bad = await change({ ...customer, phone: "123" });
+  expect(bad.status()).toBe(422);
+  expect(Object.keys((await bad.json()).fields)).toEqual(["phone"]);
+  const saved = await (await change({ ...customer, phone: "9811100000", addressLine1: "5 New Road" })).json();
+  expect(saved).toMatchObject({ phone: "9811100000", addressLine1: "5 New Road", totalPaise: 48000, status: "pending" });
+  expect(saved.history[0]).toMatchObject({ note: "Name, phone or address changed", actor: "admin" });
+  // Tracking now needs the new number.
+  expect((await request.post("/api/orders/track", { data: { code: o.code, ...track } })).status()).toBe(404);
+  expect((await request.post("/api/orders/track", { data: { code: o.code, phone: "9811100000" } })).status()).toBe(200);
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  expect((await change(customer)).status()).toBe(409);
+});

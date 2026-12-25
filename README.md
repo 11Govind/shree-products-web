@@ -90,6 +90,8 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
   Cloudflare under Workers & Pages › shree-products-preview › Settings › Variables and Secrets. Without it the
   admin stays closed. Changing it signs everyone out.
 - Steps: placed, confirmed by the owner, paid, packed, sent, delivered. The customer can cancel or correct an order until it is confirmed.
+- To change a phone number or address, the customer asks on WhatsApp (link on the tracking page) and the owner edits it in the admin,
+  until the parcel is sent.
 - "Remove customer details" on a finished order deletes the name, phone and address and keeps what was sold.
 - If an order email fails, the Orders page says so until the next one is sent.
 - New-order emails need two Worker secrets: `ALERT_EMAIL` (where to send them) and `RESEND_API_KEY` (from a free Resend

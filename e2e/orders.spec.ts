@@ -72,7 +72,7 @@ test.describe("admin access", () => {
   for (const [method, path] of [
     ["GET", "session"], ["GET", "orders"], ["GET", "orders.csv"], ["GET", "orders/SP-0101-AAAA"], ["PATCH", "orders/SP-0101-AAAA"],
     ["POST", "orders/SP-0101-AAAA/status"], ["GET", "variants"], ["PATCH", "variants/banana-100g"],
-    ["POST", "orders/SP-0101-AAAA/confirm"], ["POST", "orders/SP-0101-AAAA/remove-details"], ["GET", "reviews"],
+    ["POST", "orders/SP-0101-AAAA/confirm"], ["PATCH", "orders/SP-0101-AAAA/customer"], ["POST", "orders/SP-0101-AAAA/remove-details"], ["GET", "reviews"],
     ["PATCH", "reviews/00000000-0000-0000-0000-000000000000"], ["GET", "shop"], ["PATCH", "shop"], ["GET", "numbers"],
   ] as const) {
     test(`SEC-21 ${method} ${path} needs a sign-in`, async ({ request }) => {
