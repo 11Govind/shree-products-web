@@ -43,9 +43,10 @@ export function json(body: unknown, status = 200, extra: Record<string, string> 
   return new Response(JSON.stringify(body), { status, headers: { ...API_HEADERS, ...extra } });
 }
 
+export const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+
 export async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
 }
 
 export interface Limit {

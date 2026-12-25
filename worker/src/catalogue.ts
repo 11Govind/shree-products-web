@@ -86,7 +86,7 @@ export async function listProducts(env: Env): Promise<Response> {
   return json({ products: [...products.values()], delivery }, 200, { "cache-control": "public, max-age=60" });
 }
 
-export interface PricedCart {
+interface PricedCart {
   quote: Quote;
   variantIds: Map<string, string>;
 }

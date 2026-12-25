@@ -5,6 +5,7 @@ import { NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, waLink, type OrderLine, ty
 import { formatRupees } from "../../../shared/pricing";
 import { api, ApiError } from "../api";
 import { BrandMark } from "../BrandMark";
+import { OrderLines, Problem } from "../parts";
 import { Link, navigate } from "../router";
 import "./admin.css";
 
@@ -136,11 +137,7 @@ function Login({ setup, onDone }: { setup: string; onDone: () => void }) {
           <label htmlFor="a-pass">Password</label>
           <input id="a-pass" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </div>
-        {problem && (
-          <p className="problem" role="alert">
-            {problem}
-          </p>
-        )}
+        <Problem>{problem}</Problem>
         <button type="submit" className="btn btn-wide" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
@@ -218,11 +215,7 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
         </label>
         <input id="a-q" type="search" placeholder="Search by order number, name or phone" value={typed} onChange={(e) => setTyped(e.target.value)} />
       </div>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
-      )}
+      <Problem>{problem}</Problem>
       {list && list.orders.length === 0 && <p className="ad-empty">{all === 0 ? "No orders yet. New orders from the shop appear here." : "No orders match."}</p>}
       {list && list.orders.length > 0 && (
         <table className="ad-table">
@@ -339,7 +332,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
     setBusy(false);
   };
 
-  if (!order) return problem ? <p className="problem" role="alert">{problem}</p> : <p>Loading…</p>;
+  if (!order) return problem ? <Problem>{problem}</Problem> : <p>Loading…</p>;
 
   const move = (to: OrderStatus) => {
     if ((to === "cancelled" || to === "refunded") && !window.confirm(`${ACTION[to]}: ${order.code}?`)) return;
@@ -375,15 +368,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
         <div className="ad-col">
           <section className="ad-card">
             <h2>Items</h2>
-            <ul className="summary-lines">
-              {order.lines.map((l) => (
-                <li key={l.sku}>
-                  <span>
-                    {l.quantity} × {l.name}, {l.packLabel}
-                  </span>
-                  <span className="num">{formatRupees(l.unitPricePaise * l.quantity)}</span>
-                </li>
-              ))}
+            <OrderLines lines={order.lines}>
               <li>
                 <span>Delivery</span>
                 <span className="num">{order.deliveryPaise > 0 ? formatRupees(order.deliveryPaise) : "Free"}</span>
@@ -392,7 +377,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
                 <span>Total</span>
                 <span className="num">{formatRupees(order.totalPaise)}</span>
               </li>
-            </ul>
+            </OrderLines>
           </section>
           <section className="ad-card">
             <h2>Customer</h2>
@@ -457,11 +442,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
           <p role="status" className="ad-saved">
             {saved}
           </p>
-          {problem && (
-            <p className="problem" role="alert">
-              {problem}
-            </p>
-          )}
+          <Problem>{problem}</Problem>
         </section>
       </div>
     </>
@@ -545,11 +526,7 @@ function Packs({ signedOut }: { signedOut: SignedOut }) {
       <p role="status" className="ad-saved">
         {message}
       </p>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
-      )}
+      <Problem>{problem}</Problem>
       {changes.length > 0 && (
         <section className="ad-changes">
           <h2>Recent changes</h2>

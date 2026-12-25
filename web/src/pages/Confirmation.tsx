@@ -2,7 +2,7 @@ import { useState } from "react";
 import { whatsappOrderText } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { loadLastOrder } from "../orderStorage";
-import { WhatsApp } from "../parts";
+import { OrderLines, WhatsApp } from "../parts";
 import { Link } from "../router";
 import { TrackPage } from "./Track";
 
@@ -38,15 +38,7 @@ export function ConfirmationPage({ code }: { code: string }) {
           </ol>
         </section>
         <aside className="panel" aria-label="Order details">
-          <ul className="summary-lines">
-            {receipt.lines.map((line) => (
-              <li key={line.sku}>
-                <span>
-                  {line.quantity} × {line.name}, {line.packLabel}
-                </span>
-                <span className="num">{formatRupees(line.unitPricePaise * line.quantity)}</span>
-              </li>
-            ))}
+          <OrderLines lines={receipt.lines}>
             <li>
               <span>Delivery by India Post</span>
               <span className="num">{receipt.deliveryPaise > 0 ? formatRupees(receipt.deliveryPaise) : "Free"}</span>
@@ -55,7 +47,7 @@ export function ConfirmationPage({ code }: { code: string }) {
               <span>To pay by UPI</span>
               <span className="num">{formatRupees(receipt.totalPaise)}</span>
             </li>
-          </ul>
+          </OrderLines>
           <p>
             <strong>Delivering to</strong>
             <br />

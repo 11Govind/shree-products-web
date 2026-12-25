@@ -3,7 +3,7 @@ import { STATUS_LABEL, type OrderStatus } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { ApiError, trackOrder, type Tracking } from "../api";
 import { PHONE_DISPLAY } from "../content";
-import { WhatsApp } from "../parts";
+import { Problem, WhatsApp } from "../parts";
 import { packCount } from "../shop";
 
 const STEP_TEXT: Partial<Record<OrderStatus, string>> = {
@@ -58,11 +58,7 @@ export function TrackPage({ code: given = "" }: { code?: string }) {
             <label htmlFor="t-phone">Mobile number used for the order</label>
             <input id="t-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel-national" required maxLength={16} />
           </div>
-          {problem && (
-            <p className="problem" role="alert">
-              {problem}
-            </p>
-          )}
+          <Problem>{problem}</Problem>
           <button type="submit" className="btn" disabled={busy}>
             {busy ? "Looking…" : "Find my order"}
           </button>

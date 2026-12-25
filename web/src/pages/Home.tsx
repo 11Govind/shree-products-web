@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatRupees } from "../../../shared/pricing";
 import type { Product } from "../api";
 import { FSSAI, MESSAGES, PHONE_DISPLAY, PHOTO_BASE, WHATSAPP } from "../content";
-import { FruitPhoto, fruitColour, isPackPhoto, LoadState, Quantity, Totals, VegMark, WhatsApp } from "../parts";
+import { FruitPhoto, fruitColour, isPackPhoto, LoadState, OrderLines, PackFacts, Quantity, Totals, VegMark, WhatsApp } from "../parts";
 import { Link, scrollToHash } from "../router";
 import { useShop } from "../shop";
 
@@ -123,13 +123,13 @@ function Hero() {
 }
 
 /** "Pineapple, sugar, salt" as the live site sets it: the fruit large, the rest small. */
-export function IngredientHeading({ product, as: Tag = "h3" }: { product: Product; as?: "h1" | "h3" }) {
+function IngredientHeading({ product }: { product: Product }) {
   const [first, ...rest] = product.ingredients.split(", ");
   return (
-    <Tag className="ing">
+    <h3 className="ing">
       <span className="ing-k">Ingredients:</span> <span className="ing-v">{rest.length > 0 ? `${first},` : `${first}.`}</span>{" "}
       {rest.length > 0 && <span className="ing-plus">{rest.join(", ")}.</span>}
-    </Tag>
+    </h3>
   );
 }
 
@@ -172,7 +172,7 @@ function Fruits() {
               <IngredientHeading product={product} />
               <p className="fruit-desc">{product.shortDescription}</p>
               <div className="fruit-buy">
-                <PackFacts product={product} packLabel={variant.packLabel} price={formatRupees(variant.pricePaise)} />
+                <PackFacts product={product} variant={variant} />
                 <Quantity product={product} variant={variant} />
                 <Link className="text-link" href={`/fruit/${product.slug}`}>
                   More about {product.shortName.toLowerCase()}
@@ -186,25 +186,6 @@ function Fruits() {
   );
 }
 
-export function PackFacts({ product, packLabel, price }: { product: Product; packLabel: string; price: string }) {
-  return (
-    <dl className="pack">
-      <div>
-        <dt>On the pack</dt>
-        <dd className="pack-name">{product.name}</dd>
-      </div>
-      <div>
-        <dt>Net weight</dt>
-        <dd className="pack-v num">{packLabel}</dd>
-      </div>
-      <div>
-        <dt>Price</dt>
-        <dd className="num">{price}</dd>
-      </div>
-    </dl>
-  );
-}
-
 function OrderSection() {
   const { quote } = useShop();
   const has = quote !== null && quote.packs > 0;
@@ -214,16 +195,7 @@ function OrderSection() {
         <h2 id="order-title">{has ? "Your order." : "Order here, or by message."}</h2>
         {has ? (
           <div className="close-order">
-            <ul className="summary-lines">
-              {quote.lines.map((line) => (
-                <li key={line.sku}>
-                  <span>
-                    {line.quantity} × {line.name}, {line.packLabel}
-                  </span>
-                  <span className="num">{formatRupees(line.amountPaise)}</span>
-                </li>
-              ))}
-            </ul>
+            <OrderLines lines={quote.lines} />
             <Totals quote={quote} />
             {quote.nudge && <p className="nudge">{quote.nudge}</p>}
             <div className="close-actions">

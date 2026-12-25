@@ -4,7 +4,7 @@ import { formatRupees } from "../../../shared/pricing";
 import { ApiError, placeOrder } from "../api";
 import { MESSAGES } from "../content";
 import { checkoutKey, loadDraft, loadSource, saveDraft, saveLastOrder } from "../orderStorage";
-import { LoadState, Totals, WhatsApp } from "../parts";
+import { LoadState, OrderLines, Problem, Totals, WhatsApp } from "../parts";
 import { Link, navigate } from "../router";
 import { useShop } from "../shop";
 
@@ -139,16 +139,7 @@ export function CheckoutPage() {
           </div>
         </div>
         <aside className="panel" aria-label="Order summary">
-          <ul className="summary-lines">
-            {quote.lines.map((line) => (
-              <li key={line.sku}>
-                <span>
-                  {line.quantity} × {line.name}, {line.packLabel}
-                </span>
-                <span className="num">{formatRupees(line.amountPaise)}</span>
-              </li>
-            ))}
-          </ul>
+          <OrderLines lines={quote.lines} />
           <Totals quote={quote} />
           {quote.nudge && <p className="nudge">{quote.nudge}</p>}
           <ul className="assure">
@@ -156,11 +147,7 @@ export function CheckoutPage() {
             <li>We reply on WhatsApp to confirm, then you pay by UPI.</li>
             <li>Your details are used only for this order.</li>
           </ul>
-          {problem && (
-            <p className="problem" role="alert">
-              {problem}
-            </p>
-          )}
+          <Problem>{problem}</Problem>
           <button type="submit" className="btn btn-wide" disabled={sending}>
             {sending ? "Placing your order…" : `Place order · ${formatRupees(quote.totalPaise)}`}
           </button>

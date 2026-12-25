@@ -1,5 +1,5 @@
 import { formatRupees } from "../../../shared/pricing";
-import { FruitPhoto, isPackPhoto, LoadState, Quantity, Totals } from "../parts";
+import { LoadState, Quantity, Thumb, Totals } from "../parts";
 import { Link } from "../router";
 import { packCount, useShop } from "../shop";
 
@@ -39,9 +39,7 @@ export function CartPage() {
           <ul className="cart-lines">
             {inCart.map(({ product, variant }) => (
               <li key={variant.sku}>
-                <span className={`thumb${isPackPhoto(product.slug) ? " thumb-pack" : ""}`}>
-                  <FruitPhoto slug={product.slug} sizes="120px" thumb />
-                </span>
+                <Thumb slug={product.slug} sizes="120px" />
                 <div>
                   <p className="cart-name">
                     <Link href={`/fruit/${product.slug}`}>{product.name}</Link>
@@ -68,9 +66,7 @@ export function CartPage() {
               <ul className="suggest">
                 {suggestions.map(({ product, variant }) => (
                   <li key={variant.sku}>
-                    <span className={`thumb${isPackPhoto(product.slug) ? " thumb-pack" : ""}`}>
-                      <FruitPhoto slug={product.slug} sizes="80px" thumb />
-                    </span>
+                    <Thumb slug={product.slug} sizes="80px" />
                     <span>
                       <strong>{product.shortName}</strong>
                       <br />

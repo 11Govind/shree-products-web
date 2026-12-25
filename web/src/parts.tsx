@@ -1,12 +1,11 @@
 // Pieces used on more than one page.
 import { useRef, type ReactNode } from "react";
 import { formatRupees, MAX_QUANTITY_PER_LINE, type Quote } from "../../shared/pricing";
-import { waLink } from "../../shared/orders";
-import type { Product, Variant } from "./api";
+import { waLink, type OrderLine } from "../../shared/orders";
 import { BrandMark } from "./BrandMark";
 import { FSSAI, INSTAGRAM, MESSAGES, PHOTO_BASE, PHOTOS, WHATSAPP } from "./content";
 import { Link } from "./router";
-import { packCount, useShop } from "./shop";
+import { packCount, useShop, type Pack } from "./shop";
 
 export function VegMark() {
   return (
@@ -50,8 +49,36 @@ export function FruitPhoto({ slug, sizes, thumb = false, eager = false }: { slug
 export const isPackPhoto = (slug: string): boolean => PHOTOS[slug]?.pack === true;
 export const fruitColour = (slug: string): string => `fruit-${PHOTOS[slug]?.key ?? "banana"}`;
 
+/** The small square photo beside a fruit's name. */
+export function Thumb({ slug, sizes }: { slug: string; sizes: string }) {
+  return (
+    <span className={`thumb${isPackPhoto(slug) ? " thumb-pack" : ""}`}>
+      <FruitPhoto slug={slug} sizes={sizes} thumb />
+    </span>
+  );
+}
+
+export function PackFacts({ product, variant }: Pack) {
+  return (
+    <dl className="pack">
+      <div>
+        <dt>On the pack</dt>
+        <dd className="pack-name">{product.name}</dd>
+      </div>
+      <div>
+        <dt>Net weight</dt>
+        <dd className="pack-v num">{variant.packLabel}</dd>
+      </div>
+      <div>
+        <dt>Price</dt>
+        <dd className="num">{formatRupees(variant.pricePaise)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 /** "Add to order", then − 2 packs +, as on the live site. */
-export function Quantity({ product, variant }: { product: Product; variant: Variant }) {
+export function Quantity({ product, variant }: Pack) {
   const { cart, setQuantity } = useShop();
   const plus = useRef<HTMLButtonElement>(null);
   const add = useRef<HTMLButtonElement>(null);
@@ -95,6 +122,33 @@ export function Quantity({ product, variant }: { product: Product; variant: Vari
         </p>
       )}
     </div>
+  );
+}
+
+/** "2 × Dried Banana (Sukeli), 100 g   ₹240", one row per pack, then any extra rows. */
+export function OrderLines({ lines, children }: { lines: OrderLine[]; children?: ReactNode }) {
+  return (
+    <ul className="summary-lines">
+      {lines.map((line) => (
+        <li key={line.sku}>
+          <span>
+            {line.quantity} × {line.name}, {line.packLabel}
+          </span>
+          <span className="num">{formatRupees(line.unitPricePaise * line.quantity)}</span>
+        </li>
+      ))}
+      {children}
+    </ul>
+  );
+}
+
+/** An error message read out as soon as it appears. Shows nothing when empty. */
+export function Problem({ children }: { children: string }) {
+  if (!children) return null;
+  return (
+    <p className="problem" role="alert">
+      {children}
+    </p>
   );
 }
 

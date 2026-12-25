@@ -21,7 +21,7 @@ function write(key: string, value: unknown): void {
   }
 }
 
-export const EMPTY_CUSTOMER: Customer = { name: "", phone: "", addressLine1: "", addressLine2: "", city: "", state: "", pincode: "" };
+const EMPTY_CUSTOMER: Customer = { name: "", phone: "", addressLine1: "", addressLine2: "", city: "", state: "", pincode: "" };
 
 export const loadDraft = (): Customer => ({ ...EMPTY_CUSTOMER, ...read<Partial<Customer>>(DRAFT) });
 export const saveDraft = (customer: Customer): void => write(DRAFT, customer);
@@ -38,7 +38,7 @@ export function checkoutKey(): string {
   return currentKey;
 }
 
-export interface LastOrder {
+interface LastOrder {
   receipt: Receipt;
   customer: Customer;
 }

@@ -2,6 +2,7 @@
 // sent to WhatsApp, so an order is never lost if the message is not sent.
 
 import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt } from "../../shared/orders";
+import type { Quote } from "../../shared/pricing";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
 import { parseQuoteRequest, type QuoteRequestLine } from "./validate";
@@ -12,7 +13,7 @@ const TRACK_LIMIT = { name: "track", max: 40, windowSeconds: 900 };
 // Same alphabet and shape as the live site's codes: SP-MMDD-XXXX.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-export function orderCode(now = new Date()): string {
+function orderCode(now = new Date()): string {
   const ist = new Date(now.getTime() + 330 * 60_000).toISOString();
   let tail = "";
   while (tail.length < 4) {
@@ -75,6 +76,17 @@ function sameDetails(saved: SavedOrder, lines: OrderLine[], customer: Customer, 
   );
 }
 
+/** Everything about an order that has been checked and priced, ready to save. */
+interface NewOrder {
+  key: string;
+  customer: Customer;
+  quote: Quote;
+  deliveryPaise: number;
+  variantIds: Map<string, string>;
+}
+
+const findByKey = (env: Env, key: string) => env.DB.prepare("SELECT * FROM orders WHERE client_key = ?1").bind(key).first<SavedOrder>();
+
 export async function placeOrder(request: Request, env: Env): Promise<Response> {
   const body = await readJson(request);
   const key = body.clientKey;
@@ -84,12 +96,11 @@ export async function placeOrder(request: Request, env: Env): Promise<Response> 
   const wanted = parseQuoteRequest(body);
   if (!wanted.ok) throw new HttpError(400, wanted.error);
 
-  const find = () => env.DB.prepare("SELECT * FROM orders WHERE client_key = ?1").bind(key).first<SavedOrder>();
-
   // The same key again means the reply to an earlier try was lost. The same
-  // details: return that order. Changed details: correct it (below).
-  let saved = await find();
-  if (saved && sameDetails(saved, await orderLines(env, saved.id), customer, wanted.value)) return json({ order: await receipt(env, saved) });
+  // details: return that order. Changed details: correct it.
+  const isRepeatOf = async (saved: SavedOrder) => sameDetails(saved, await orderLines(env, saved.id), customer, wanted.value);
+  const earlier = await findByKey(env, key);
+  if (earlier && (await isRepeatOf(earlier))) return json({ order: await receipt(env, earlier) });
 
   await countHit(request, env, PLACE_LIMIT);
 
@@ -99,41 +110,55 @@ export async function placeOrder(request: Request, env: Env): Promise<Response> 
   if (body.expectedTotalPaise !== quote.totalPaise) {
     return json({ error: "A price has changed. Please check the new total and place the order again.", quote }, 409);
   }
-  const delivery = quote.delivery.kind === "fee" ? quote.delivery.amountPaise : 0;
+  const order: NewOrder = { key, customer, quote, variantIds, deliveryPaise: quote.delivery.kind === "fee" ? quote.delivery.amountPaise : 0 };
 
-  if (!saved) {
+  if (!earlier) {
     const source = typeof body.source === "string" && /^[a-z0-9_.-]{1,24}$/.test(body.source) ? body.source : null;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const id = crypto.randomUUID();
-      try {
-        await env.DB.batch([
-          env.DB.prepare(
-            `INSERT INTO orders (id, code, client_key, customer_name, phone, address_line1, address_line2, city, state, pincode,
-                                 subtotal_paise, delivery_paise, total_paise, payment_mode, source_ref)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'manual_upi', ?14)`,
-          ).bind(
-            id, orderCode(), key, customer.name, customer.phone, customer.addressLine1, customer.addressLine2, customer.city,
-            customer.state, customer.pincode, quote.subtotalPaise, delivery, quote.totalPaise, source,
-          ),
-          ...insertItems(env, id, quote.lines, variantIds),
-          env.DB.prepare(
-            "INSERT INTO order_status_history (id, order_id, from_status, to_status, actor) VALUES (?1, ?2, NULL, 'pending', 'customer')",
-          ).bind(crypto.randomUUID(), id),
-        ]);
-        const created = await find();
-        if (!created) throw new Error("order_not_saved");
-        return json({ order: await receipt(env, created) }, 201);
-      } catch (error) {
-        const message = String(error);
-        if (message.includes("orders.client_key")) break; // the same order arrived twice at once
-        if (!message.includes("orders.code")) throw error; // code already used: draw another
-      }
-    }
-    saved = await find();
-    if (!saved) throw new Error("order_not_saved");
-    if (sameDetails(saved, await orderLines(env, saved.id), customer, wanted.value)) return json({ order: await receipt(env, saved) });
+    if (await createOrder(env, order, source)) return json({ order: await receipt(env, await mustFind(env, key)) }, 201);
   }
+  // Either a retry, or the same order arrived twice at once and the other won.
+  const saved = earlier ?? (await mustFind(env, key));
+  if (earlier || !(await isRepeatOf(saved))) await correctOrder(env, saved, order);
+  return json({ order: await receipt(env, await mustFind(env, key)) });
+}
 
+async function mustFind(env: Env, key: string): Promise<SavedOrder> {
+  const saved = await findByKey(env, key);
+  if (!saved) throw new Error("order_not_saved");
+  return saved;
+}
+
+/** Saves a new order. Returns false when an order with this key already exists. */
+async function createOrder(env: Env, { key, customer, quote, deliveryPaise, variantIds }: NewOrder, source: string | null): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = crypto.randomUUID();
+    try {
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO orders (id, code, client_key, customer_name, phone, address_line1, address_line2, city, state, pincode,
+                               subtotal_paise, delivery_paise, total_paise, payment_mode, source_ref)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'manual_upi', ?14)`,
+        ).bind(
+          id, orderCode(), key, customer.name, customer.phone, customer.addressLine1, customer.addressLine2, customer.city,
+          customer.state, customer.pincode, quote.subtotalPaise, deliveryPaise, quote.totalPaise, source,
+        ),
+        ...insertItems(env, id, quote.lines, variantIds),
+        env.DB.prepare(
+          "INSERT INTO order_status_history (id, order_id, from_status, to_status, actor) VALUES (?1, ?2, NULL, 'pending', 'customer')",
+        ).bind(crypto.randomUUID(), id),
+      ]);
+      return true;
+    } catch (error) {
+      const message = String(error);
+      if (message.includes("orders.client_key")) return false;
+      if (!message.includes("orders.code")) throw error; // code already used: draw another
+    }
+  }
+  throw new Error("order_not_saved");
+}
+
+/** Replaces the details of an order the owner has not acted on yet. */
+async function correctOrder(env: Env, saved: SavedOrder, { customer, quote, deliveryPaise, variantIds }: NewOrder): Promise<void> {
   // Every statement acts only while the order is still new.
   const [updated] = await env.DB.batch([
     env.DB.prepare(
@@ -142,7 +167,7 @@ export async function placeOrder(request: Request, env: Env): Promise<Response> 
        WHERE id = ?1 AND status = 'pending'`,
     ).bind(
       saved.id, customer.name, customer.phone, customer.addressLine1, customer.addressLine2, customer.city, customer.state,
-      customer.pincode, quote.subtotalPaise, delivery, quote.totalPaise,
+      customer.pincode, quote.subtotalPaise, deliveryPaise, quote.totalPaise,
     ),
     env.DB.prepare("DELETE FROM order_items WHERE order_id = ?1 AND EXISTS (SELECT 1 FROM orders WHERE id = ?1 AND status = 'pending')").bind(saved.id),
     ...insertItems(env, saved.id, quote.lines, variantIds),
@@ -154,9 +179,6 @@ export async function placeOrder(request: Request, env: Env): Promise<Response> 
   if (updated?.meta.changes !== 1) {
     throw new HttpError(409, `Order ${saved.code} is already being handled. Please message us on WhatsApp to change it.`);
   }
-  const corrected = await find();
-  if (!corrected) throw new Error("order_not_saved");
-  return json({ order: await receipt(env, corrected) });
 }
 
 function insertItems(env: Env, orderId: string, lines: OrderLine[], variantIds: Map<string, string>): D1PreparedStatement[] {

@@ -3,7 +3,7 @@
 
 import { canMove, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
-import { clearHits, countHit, HttpError, json, readJson, sha256, type Env } from "./http";
+import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
 const COOKIE = "__Host-shree_admin";
@@ -46,7 +46,7 @@ export async function login(request: Request, env: Env): Promise<Response> {
   const given = typeof body.password === "string" ? body.password : "";
   if (!(await samePassword(given, expected))) throw new HttpError(401, "That password is not right.");
   await clearHits(request, env, LOGIN_LIMIT);
-  const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const now = Math.floor(Date.now() / 1000);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at < ?1").bind(now),

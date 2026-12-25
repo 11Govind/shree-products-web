@@ -1,9 +1,8 @@
 import { formatRupees } from "../../../shared/pricing";
 import { FSSAI } from "../content";
-import { FruitPhoto, fruitColour, isPackPhoto, LoadState, Quantity, VegMark, WhatsApp } from "../parts";
+import { FruitPhoto, fruitColour, isPackPhoto, LoadState, PackFacts, Quantity, Thumb, VegMark, WhatsApp } from "../parts";
 import { Link } from "../router";
 import { useShop } from "../shop";
-import { PackFacts } from "./Home";
 import { NotFound } from "./NotFound";
 
 export function ProductPage({ slug }: { slug: string }) {
@@ -52,7 +51,7 @@ export function ProductPage({ slug }: { slug: string }) {
       <section className={`product-more ${fruitColour(slug)}`}>
         <div>
           <h2>On the pack</h2>
-          <PackFacts product={product} packLabel={variant.packLabel} price={formatRupees(variant.pricePaise)} />
+          <PackFacts product={product} variant={variant} />
           <dl className="contents facts">
             <div>
               <dt>Ingredients</dt>
@@ -86,9 +85,7 @@ export function ProductPage({ slug }: { slug: string }) {
           {others.map(({ product: p, variant: v }) => (
             <li key={v.sku}>
               <Link href={`/fruit/${p.slug}`}>
-                <span className={`thumb${isPackPhoto(p.slug) ? " thumb-pack" : ""}`}>
-                  <FruitPhoto slug={p.slug} sizes="(min-width: 860px) 30vw, 45vw" thumb />
-                </span>
+                <Thumb slug={p.slug} sizes="(min-width: 860px) 30vw, 45vw" />
                 <strong>{p.shortName}</strong>
                 <span className="num">{v.inStock ? `${formatRupees(v.pricePaise)} · ${v.packLabel}` : "Sold out for now"}</span>
               </Link>
