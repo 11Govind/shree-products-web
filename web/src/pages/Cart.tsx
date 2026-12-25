@@ -1,11 +1,15 @@
+import { useEffect } from "react";
+import { PAGES } from "../../../shared/facts";
 import { formatRupees } from "../../../shared/pricing";
+import { count } from "../count";
 import { LoadState, Quantity, Thumb, Totals } from "../parts";
 import { Link, usePageTitle } from "../router";
 import { packCount, useShop } from "../shop";
 
 export function CartPage() {
   const { catalogue, packs, cart, quote, setQuantity } = useShop();
-  usePageTitle("Your cart | Shree Phalamruta");
+  usePageTitle(PAGES["/cart"]!.title);
+  useEffect(() => count("cart"), []);
   if (!catalogue || !quote) {
     return (
       <main className="page wrap">
@@ -40,19 +44,19 @@ export function CartPage() {
           <ul className="cart-lines">
             {inCart.map(({ product, variant }) => (
               <li key={variant.sku}>
-                <Thumb slug={product.slug} sizes="120px" />
+                <Thumb slug={product.slug} />
                 <div>
                   <p className="cart-name">
                     <Link href={`/fruit/${product.slug}`}>{product.name}</Link>
                     <strong className="num">{variant.inStock ? formatRupees(variant.pricePaise * (cart[variant.sku] ?? 0)) : ""}</strong>
                   </p>
                   <p className="muted num">
-                    {variant.packLabel} · {formatRupees(variant.pricePaise)} each
+                    {variant.packLabel}, {formatRupees(variant.pricePaise)} each
                   </p>
                   <div className="cart-qty">
                     <Quantity product={product} variant={variant} />
-                    <button type="button" className="text-link" aria-label={`Remove ${product.shortName}`} onClick={() => setQuantity(variant.sku, 0)}>
-                      Remove
+                    <button type="button" className="text-link" onClick={() => setQuantity(variant.sku, 0)}>
+                      Remove<span className="sr"> {product.shortName}</span>
                     </button>
                   </div>
                 </div>
@@ -67,16 +71,16 @@ export function CartPage() {
               <ul className="suggest">
                 {suggestions.map(({ product, variant }) => (
                   <li key={variant.sku}>
-                    <Thumb slug={product.slug} sizes="80px" />
+                    <Thumb slug={product.slug} />
                     <span>
                       <strong>{product.shortName}</strong>
                       <br />
                       <span className="muted num">
-                        {formatRupees(variant.pricePaise)} · {variant.packLabel}
+                        {formatRupees(variant.pricePaise)} for {variant.packLabel}
                       </span>
                     </span>
-                    <button type="button" className="btn btn-small" aria-label={`Add ${product.shortName} to order`} onClick={() => setQuantity(variant.sku, 1)}>
-                      Add
+                    <button type="button" className="btn btn-small" onClick={() => setQuantity(variant.sku, 1)}>
+                      Add<span className="sr"> {product.shortName}</span>
                     </button>
                   </li>
                 ))}
@@ -88,7 +92,7 @@ export function CartPage() {
           <Totals quote={quote} />
           {quote.packs > 0 ? (
             <Link className="btn btn-wide" href="/checkout">
-              Checkout · {formatRupees(quote.totalPaise)}
+              Checkout, {formatRupees(quote.totalPaise)}
             </Link>
           ) : (
             <p>Everything in your cart is sold out for now.</p>

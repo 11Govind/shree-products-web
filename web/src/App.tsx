@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { AboutPage, PrivacyPage, RefundsPage, ShippingPage, TermsPage } from "./pages/Info";
 import { rememberSource } from "./orderStorage";
 import { CartPage } from "./pages/Cart";
 import { CheckoutPage } from "./pages/Checkout";
@@ -21,8 +22,13 @@ function page(path: string) {
   if (path === "/cart") return <CartPage />;
   if (path === "/checkout") return <CheckoutPage />;
   if (path === "/track") return <TrackPage />;
+  if (path === "/about") return <AboutPage />;
+  if (path === "/shipping") return <ShippingPage />;
+  if (path === "/refunds") return <RefundsPage />;
+  if (path === "/privacy") return <PrivacyPage />;
+  if (path === "/terms") return <TermsPage />;
   const fruit = /^\/fruit\/([a-z0-9-]+)$/.exec(path);
-  if (fruit) return <ProductPage slug={fruit[1]!} />;
+  if (fruit) return <ProductPage key={fruit[1]} slug={fruit[1]!} />;
   const order = /^\/order\/([A-Z0-9-]+)$/.exec(path);
   if (order) return <ConfirmationPage key={order[1]} code={order[1]!} />;
   return <NotFound />;
@@ -41,7 +47,7 @@ export function App() {
   const shopping = path === "/" || path.startsWith("/fruit/");
   return (
     <ShopProvider>
-      <Header />
+      <Header path={path} />
       {page(path)}
       <Footer />
       {shopping && <OrderBar />}

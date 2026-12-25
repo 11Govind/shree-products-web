@@ -1,29 +1,35 @@
-// Business facts and photo addresses, exactly as published on the live site.
-export const WHATSAPP = "917899257995";
-export const PHONE_DISPLAY = "+91 78992 57995";
-export const FSSAI = "21226166000007";
-export const INSTAGRAM = "https://instagram.com/_shree_products";
-
+// Photos and ready-written messages. Business facts live in shared/facts.ts.
 export const MESSAGES = {
   order: "Hello Shree Products, I would like to place an order.",
-  bulk: "Hello Shree Products, I would like to ask about a bulk order.\nFruit:\nQuantity:\nNeeded by:\nTown:",
+  lost: "Hello Shree Products, I can't find my order number. My order was placed with this mobile number:",
 };
 
-// The preview shows the photos straight from the live site. Before this build
-// replaces it, run `npm run snapshot:live`, copy the images into
-// web/public/images and change this to "/images".
-export const PHOTO_BASE = "https://shree-products.com/images";
-
-export interface FruitPhoto {
-  key: string;
+export interface Photo {
+  /** File name in /images, without size and type. */
+  file: string;
   alt: string;
-  /** The printed pouch instead of a bowl photo. */
-  pack?: boolean;
+  kind: "bowl" | "pouch" | "still";
 }
 
-export const PHOTOS: Record<string, FruitPhoto> = {
-  "dried-banana-sukeli": { key: "banana", alt: "Dried banana rounds heaped in a glass bowl, seen from above" },
-  "dried-pineapple": { key: "pineapple", alt: "Dried pineapple rings in and around a glass bowl, seen from above" },
-  "dried-papaya": { key: "papaya", alt: "Dried papaya strips heaped in a glass bowl, seen from above" },
-  "dried-chikku": { key: "chikku", alt: "The printed pouch of Shree Phalamruta Dried Chikku, 50 g", pack: true },
+const STILLS: Record<"cut" | "trays" | "dryer", Photo> = {
+  cut: { file: "made-cut", kind: "still", alt: "A gloved hand slicing a peeled banana with a knife on a steel table" },
+  trays: { file: "made-trays", kind: "still", alt: "Banana slices laid out across a perforated steel tray" },
+  dryer: { file: "made-dryer", kind: "still", alt: "A gloved hand closing the door of a steel electric dehydrator" },
+};
+
+export const STEPS = [
+  { photo: STILLS.cut, title: "Cut by hand", text: "Every piece is sliced by hand in our own small unit in Honnavar." },
+  { photo: STILLS.trays, title: "Laid on trays", text: "The slices are laid out on trays, ready for drying." },
+  { photo: STILLS.dryer, title: "Dried", text: "The trays go into an electric dehydrator in the same unit." },
+];
+
+/** The first photo is the one shown in lists. */
+export const PHOTOS: Record<string, { colour: string; photos: [Photo, ...Photo[]] }> = {
+  "dried-banana-sukeli": {
+    colour: "banana",
+    photos: [{ file: "banana", kind: "bowl", alt: "Dried banana rounds heaped in a glass bowl, seen from above" }, STILLS.cut, STILLS.trays],
+  },
+  "dried-pineapple": { colour: "pineapple", photos: [{ file: "pineapple", kind: "bowl", alt: "Dried pineapple rings in and around a glass bowl, seen from above" }] },
+  "dried-papaya": { colour: "papaya", photos: [{ file: "papaya", kind: "bowl", alt: "Dried papaya strips heaped in a glass bowl, seen from above" }] },
+  "dried-chikku": { colour: "chikku", photos: [{ file: "chikku-pouch", kind: "pouch", alt: "The front of the printed pouch of Dried Chikku, 50 g" }] },
 };

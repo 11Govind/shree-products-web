@@ -1,6 +1,6 @@
 import { MAX_QUANTITY_PER_LINE } from "../../shared/pricing";
 
-export interface QuoteRequestLine {
+export interface WantedPack {
   sku: string;
   quantity: number;
 }
@@ -10,8 +10,8 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 const SKU = /^[a-z0-9-]{1,40}$/;
 const MAX_LINES = 20;
 
-/** Validates the body of POST /api/cart/quote. Prices from the browser are never read. */
-export function parseQuoteRequest(body: unknown): Parsed<QuoteRequestLine[]> {
+/** Validates the packs in an order. Prices from the browser are never read. */
+export function parseWantedPacks(body: unknown): Parsed<WantedPack[]> {
   if (typeof body !== "object" || body === null || !Array.isArray((body as { lines?: unknown }).lines)) {
     return { ok: false, error: "Body must be an object with a lines array." };
   }

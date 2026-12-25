@@ -1,31 +1,5 @@
-import type { DeliverySettings } from "../../shared/pricing";
-import type { Customer, CustomerField, OrderStatus, Receipt } from "../../shared/orders";
-
-export interface Variant {
-  sku: string;
-  packLabel: string;
-  weightG: number;
-  pricePaise: number;
-  inStock: boolean;
-}
-
-export interface Product {
-  slug: string;
-  name: string;
-  shortName: string;
-  shortDescription: string;
-  ingredients: string;
-  howToEnjoy: string;
-  storageNote: string;
-  nothingAdded: boolean;
-  status: "active" | "coming_soon";
-  variants: Variant[];
-}
-
-export interface Catalogue {
-  products: Product[];
-  delivery: DeliverySettings;
-}
+import type { Catalogue } from "../../shared/catalogue";
+import type { Customer, CustomerField, Receipt, Review, TrackStep } from "../../shared/orders";
 
 export class ApiError extends Error {
   constructor(
@@ -97,10 +71,26 @@ export const placeOrder = (body: PlaceOrder): Promise<{ order: Receipt }> => api
 
 export interface Tracking {
   order: Receipt;
+  confirmed: boolean;
+  canCancel: boolean;
   city: string;
   pincode: string;
   trackingNumber: string | null;
   closedAt: string | null;
-  steps: Array<{ status: OrderStatus; done: boolean; at: string | null }>;
+  steps: Array<{ step: TrackStep; done: boolean; at: string | null }>;
+  /** Fruits in a delivered order, for reviews. */
+  reviewable: Array<{ slug: string; name: string; reviewed: boolean }>;
 }
 export const trackOrder = (code: string, phone: string): Promise<Tracking> => api("/api/orders/track", { method: "POST", body: { code, phone } });
+export const cancelOrder = (code: string, phone: string): Promise<Tracking> => api("/api/orders/cancel", { method: "POST", body: { code, phone } });
+
+export interface NewReview {
+  code: string;
+  phone: string;
+  slug: string;
+  rating: number;
+  text: string;
+  firstName: string;
+}
+export const sendReview = (body: NewReview): Promise<Tracking> => api("/api/reviews", { method: "POST", body });
+export const fetchReviews = (signal?: AbortSignal): Promise<{ reviews: Review[] }> => api("/api/reviews", { signal });

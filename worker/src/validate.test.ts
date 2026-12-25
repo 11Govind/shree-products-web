@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { parseQuoteRequest } from "./validate";
+import { parseWantedPacks } from "./validate";
 
-describe("parseQuoteRequest", () => {
+describe("parseWantedPacks", () => {
   it("accepts a normal cart", () => {
-    const r = parseQuoteRequest({ lines: [{ sku: "banana-100g", quantity: 2 }, { sku: "pineapple-100g", quantity: 1 }] });
+    const r = parseWantedPacks({ lines: [{ sku: "banana-100g", quantity: 2 }, { sku: "pineapple-100g", quantity: 1 }] });
     expect(r).toEqual({ ok: true, value: [{ sku: "banana-100g", quantity: 2 }, { sku: "pineapple-100g", quantity: 1 }] });
   });
 
   it("merges repeated skus", () => {
-    const r = parseQuoteRequest({ lines: [{ sku: "banana-100g", quantity: 2 }, { sku: "banana-100g", quantity: 3 }] });
+    const r = parseWantedPacks({ lines: [{ sku: "banana-100g", quantity: 2 }, { sku: "banana-100g", quantity: 3 }] });
     expect(r).toEqual({ ok: true, value: [{ sku: "banana-100g", quantity: 5 }] });
   });
 
   it("ignores any price the browser sends", () => {
-    const r = parseQuoteRequest({ lines: [{ sku: "banana-100g", quantity: 1, unitPricePaise: 1 }] });
+    const r = parseWantedPacks({ lines: [{ sku: "banana-100g", quantity: 1, unitPricePaise: 1 }] });
     expect(r).toEqual({ ok: true, value: [{ sku: "banana-100g", quantity: 1 }] });
   });
 
@@ -27,6 +27,6 @@ describe("parseQuoteRequest", () => {
     [{ lines: [{ sku: "banana-100g", quantity: 21 }] }],
     [{ lines: [{ sku: "banana-100g", quantity: 15 }, { sku: "banana-100g", quantity: 6 }] }],
   ])("rejects %j", (body) => {
-    expect(parseQuoteRequest(body).ok).toBe(false);
+    expect(parseWantedPacks(body).ok).toBe(false);
   });
 });

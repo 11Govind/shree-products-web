@@ -42,12 +42,15 @@ export interface LastOrder {
   receipt: Receipt;
   customer: Customer;
 }
+let lastOrder: LastOrder | null = null; // for browsers that block storage
 export const loadLastOrder = (code: string): LastOrder | null => {
-  const last = read<LastOrder>(LAST);
+  const last = read<LastOrder>(LAST) ?? lastOrder;
   return last?.receipt?.code === code ? last : null;
 };
-/** Keeps the confirmed order for the thank-you page; the next order gets a new key. */
+/** Keeps the placed order for the thank-you page and forgets the form; the next order gets a new key. */
 export function saveLastOrder(order: LastOrder): void {
+  lastOrder = order;
+  write(DRAFT, null);
   write(LAST, order);
   currentKey = null;
   write(KEY, null);

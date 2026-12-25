@@ -1,9 +1,7 @@
 // API + database integration tests: real Worker, real (local) D1 seeded by
 // the migrations. Expected values come from the live site's published prices.
-import { expect, test } from "@playwright/test";
+import { expect, order, test } from "./helpers";
 
-const quote = (request: import("@playwright/test").APIRequestContext, lines: unknown) =>
-  request.post("/api/cart/quote", { data: { lines } });
 
 test.describe("catalogue", () => {
   test("API-01 health check", async ({ request }) => {
@@ -44,29 +42,16 @@ test.describe("catalogue", () => {
   });
 });
 
-test.describe("cart quote", () => {
-  test("API-10 example cart from the designs: 2 banana + 1 pineapple = ₹480", async ({ request }) => {
-    const body = await (await quote(request, [{ sku: "banana-100g", quantity: 2 }, { sku: "pineapple-100g", quantity: 1 }])).json();
-    expect(body).toMatchObject({ packs: 3, subtotalPaise: 40000, delivery: { kind: "fee", amountPaise: 8000 }, totalPaise: 48000 });
-    expect(body.nudge).toBe("One more pack and delivery is free. With a ₹100 pack your total goes from ₹480 to ₹500.");
-  });
-
+test.describe("what an order may contain", () => {
   test("API-11 one of each = ₹530 with free delivery", async ({ request }) => {
-    const body = await (
-      await quote(request, ["banana-100g", "pineapple-100g", "papaya-100g", "chikku-50g"].map((sku) => ({ sku, quantity: 1 })))
-    ).json();
-    expect(body).toMatchObject({ packs: 4, totalPaise: 53000, delivery: { kind: "free" }, nudge: "" });
+    const lines = ["banana-100g", "pineapple-100g", "papaya-100g", "chikku-50g"].map((sku) => ({ sku, quantity: 1 }));
+    const { order: o } = await (await order(request, { lines, expectedTotalPaise: 53000 })).json();
+    expect(o).toMatchObject({ totalPaise: 53000, deliveryPaise: 0 });
   });
 
   test("API-12 prices sent by the browser are ignored", async ({ request }) => {
-    const body = await (await quote(request, [{ sku: "banana-100g", quantity: 1, unitPricePaise: 1, amountPaise: 1 }])).json();
-    expect(body.lines[0].unitPricePaise).toBe(12000);
-    expect(body.totalPaise).toBe(20000);
-  });
-
-  test("API-13 empty cart has no delivery charge", async ({ request }) => {
-    const body = await (await quote(request, [])).json();
-    expect(body).toMatchObject({ packs: 0, totalPaise: 0, delivery: { kind: "none" } });
+    const res = await order(request, { lines: [{ sku: "banana-100g", quantity: 1, unitPricePaise: 1, amountPaise: 1 }], expectedTotalPaise: 20000 });
+    expect((await res.json()).order).toMatchObject({ totalPaise: 20000, lines: [{ unitPricePaise: 12000 }] });
   });
 
   for (const [id, lines, why] of [
@@ -78,24 +63,24 @@ test.describe("cart quote", () => {
     ["API-19", "banana", "lines not an array"],
   ] as const) {
     test(`${id} rejects ${why} with 400`, async ({ request }) => {
-      const res = await quote(request, lines);
+      const res = await order(request, { lines });
       expect(res.status()).toBe(400);
       expect(typeof (await res.json()).error).toBe("string");
     });
   }
 
   test("API-20 rejects invalid JSON with 400", async ({ request }) => {
-    const res = await request.post("/api/cart/quote", { data: "{bad", headers: { "content-type": "application/json" } });
+    const res = await request.post("/api/orders", { data: "{bad", headers: { "content-type": "application/json" } });
     expect(res.status()).toBe(400);
   });
 
   test("API-21 rejects bodies over 8 KB with 413", async ({ request }) => {
-    const res = await request.post("/api/cart/quote", { data: { lines: [], pad: "x".repeat(20_000) } });
+    const res = await request.post("/api/orders", { data: { lines: [], pad: "x".repeat(20_000) } });
     expect(res.status()).toBe(413);
   });
 
   test("API-22 wrong method gets 405 with an Allow header", async ({ request }) => {
-    const res = await request.get("/api/cart/quote");
+    const res = await request.get("/api/orders");
     expect(res.status()).toBe(405);
     expect(res.headers()["allow"]).toBe("POST");
   });
@@ -134,25 +119,62 @@ test.describe("headers and static files", () => {
     expect(res.status()).toBe(404);
   });
 
-  test("SEO-02 robots.txt is served as text and blocks indexing before go-live", async ({ request }) => {
-    const res = await request.get("/robots.txt");
-    expect(res.status()).toBe(200);
-    expect(res.headers()["content-type"]).toContain("text/plain");
-    expect(await res.text()).toContain("Disallow: /");
+  test("SEO-02 the preview stays out of search engines, on every page", async ({ request }) => {
+    for (const path of ["/", "/fruit/dried-papaya", "/about", "/admin", "/track"]) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(200);
+      expect(res.headers()["x-robots-tag"], path).toContain("noindex");
+      expect(await res.text()).toContain('<meta name="robots" content="noindex">');
+    }
+    const robots = await (await request.get("/robots.txt")).text();
+    expect(robots).not.toMatch(/^Disallow: \/$/m); // blocked pages would never show their "noindex"
+    expect(robots).not.toContain("Sitemap");
+    expect((await request.get("/sitemap.xml")).status()).toBe(404);
   });
 
-  test("SEO-03 app routes still load the app, with security headers", async ({ request }) => {
-    const res = await request.get("/shop/dried-banana-sukeli");
-    expect(res.status()).toBe(200);
-    expect(res.headers()["content-type"]).toContain("text/html");
-    expect(await res.text()).toContain('<div id="root">');
-    expect(res.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
-    expect(res.headers()["x-frame-options"]).toBe("DENY");
+  test("SEO-03 on shree-products.com the public pages can be listed, private ones cannot", async ({ request }) => {
+    const headers = { host: "shree-products.com" };
+    for (const path of ["/", "/fruit/dried-papaya", "/privacy"]) {
+      const res = await request.get(path, { headers });
+      expect(res.headers()["x-robots-tag"], path).toBeUndefined();
+      expect(await res.text(), path).toContain(`<link rel="canonical" href="http://shree-products.com${path}">`);
+    }
+    for (const path of ["/admin", "/track", "/cart", "/checkout", "/order/SP-0101-AAAA"]) {
+      expect((await request.get(path, { headers })).headers()["x-robots-tag"], path).toContain("noindex");
+    }
+    expect(await (await request.get("/robots.txt", { headers })).text()).toContain("Sitemap: ");
+    const map = await (await request.get("/sitemap.xml", { headers })).text();
+    expect(map).toContain("<loc>http://shree-products.com/fruit/dried-chikku</loc>");
+    expect(map).not.toMatch(/admin|cart|checkout|track|mango/);
   });
 
-  test("SEO-04 the CSP in _headers and in the Worker are identical", async ({ request }) => {
-    const page = (await request.get("/")).headers()["content-security-policy"];
-    const route = (await request.get("/shop/x")).headers()["content-security-policy"];
-    expect(route).toBe(page);
+  test("SEO-04 each page arrives with its own title, sharing card and readable content", async ({ request }) => {
+    const html = await (await request.get("/fruit/dried-papaya")).text();
+    expect(html).toContain("<title>Dried Papaya, 100 g | Shree Phalamruta</title>");
+    expect(html).toContain('property="og:image"');
+    expect(html).toContain("<h1>Dried Papaya</h1>");
+    expect(html).toContain("Ingredients: Papaya, sugar.");
+    const data = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]!));
+    const product = data.find((d) => d["@type"] === "Product");
+    expect(product.offers).toMatchObject({ price: "150.00", priceCurrency: "INR", availability: "https://schema.org/InStock" });
+    expect(product.aggregateRating).toBeUndefined(); // no reviews, so no stars
+    expect(data.some((d) => d["@type"] === "BreadcrumbList")).toBe(true);
+    const card = await request.get("/images/share-card.jpg");
+    expect(card.headers()["content-type"]).toBe("image/jpeg");
+  });
+
+  test("SEO-05 a page that does not exist answers 404 and still shows the shop", async ({ request }) => {
+    for (const path of ["/nope", "/fruit/dried-mango", "/fruit/none", "/admin/nope", "/%3Cscript%3E"]) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(404);
+      expect(await res.text(), path).toContain('<div id="root">');
+      expect(res.headers()["content-security-policy"], path).toContain("frame-ancestors 'none'");
+    }
+    expect((await request.post("/", { data: {} })).status()).toBe(405);
+  });
+
+  test("API-30 visits are counted by known event only", async ({ request }) => {
+    expect((await request.post("/api/count", { data: { event: "home" } })).status()).toBe(200);
+    expect((await request.post("/api/count", { data: { event: "<b>" } })).status()).toBe(400);
   });
 });

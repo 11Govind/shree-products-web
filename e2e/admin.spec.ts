@@ -1,9 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { ADMIN_PASSWORD, order, stubPhotos } from "./helpers";
+
+import { ADMIN_PASSWORD, expect, order, test } from "./helpers";
 
 test("ADM-10 the owner signs in and takes an order from new to delivered", async ({ page, request }) => {
   const { order: o } = await (await order(request)).json();
-  await stubPhotos(page);
   await page.goto("/admin");
   await page.getByLabel("Password").fill("not-the-password");
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -26,6 +25,12 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   const wa = page.getByRole("link", { name: "Message on WhatsApp" });
   await expect(wa).toHaveAttribute("href", /wa\.me\/919876543210/);
 
+  await page.getByLabel("Private note").fill("Typed before confirming");
+  await page.getByRole("button", { name: "Confirm order" }).click();
+  await expect(page.getByRole("status")).toContainText("Order confirmed.");
+  await expect(page.getByText("Awaiting payment")).toBeVisible();
+  await expect(page.getByLabel("Private note")).toHaveValue("Typed before confirming");
+  expect(decodeURIComponent((await wa.getAttribute("href"))!)).toContain(`Order ${o.code} is confirmed`);
   await page.getByLabel("UPI payment reference").fill("UTR9");
   await page.getByLabel("Private note").fill("Call after 6pm");
   await page.getByRole("button", { name: "Mark as paid" }).click();
