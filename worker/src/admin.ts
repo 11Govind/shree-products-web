@@ -3,7 +3,7 @@
 
 import { canMove, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
-import { alertsOn } from "./alert";
+import { alertState } from "./alert";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
@@ -77,10 +77,6 @@ export function guard(handler: Handler): Handler {
   };
 }
 
-export async function session(_request: Request, env: Env): Promise<Response> {
-  return json({ ok: true, alertsOn: alertsOn(env) });
-}
-
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === "string" ? value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : undefined;
 
@@ -103,6 +99,7 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
   }
   const filter = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 
+  const alerts = await alertState(env);
   const [orders, total, counts] = await env.DB.batch([
     env.DB.prepare(
       `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.created_at AS createdAt,
@@ -115,7 +112,7 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
   const byStatus = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
   for (const row of (counts?.results ?? []) as Array<{ status: OrderStatus; n: number }>) byStatus[row.status] = row.n;
   const matching = (total?.results[0] as { n: number } | undefined)?.n ?? 0;
-  return json({ orders: orders?.results ?? [], counts: byStatus, page, pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)), matching });
+  return json({ orders: orders?.results ?? [], counts: byStatus, page, pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)), matching, alerts });
 }
 
 const ORDER_SQL = `SELECT id, code, status, customer_name AS name, phone, address_line1 AS addressLine1, address_line2 AS addressLine2,

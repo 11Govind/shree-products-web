@@ -39,7 +39,7 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/orders\/track$/, { POST: trackOrder }],
   [/^\/api\/admin\/login$/, { POST: admin.login }],
   [/^\/api\/admin\/logout$/, { POST: admin.logout }],
-  [/^\/api\/admin\/session$/, { GET: admin.guard(admin.session) }],
+  [/^\/api\/admin\/session$/, { GET: admin.guard(async () => json({ ok: true })) }],
   [/^\/api\/admin\/orders$/, { GET: admin.guard(admin.listOrders) }],
   [/^\/api\/admin\/orders\.csv$/, { GET: admin.guard(admin.exportOrders) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})$/, { GET: admin.guard(admin.getOrder), PATCH: admin.guard(admin.editOrder) }],

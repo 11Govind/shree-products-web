@@ -4,7 +4,7 @@ import { formatRupees } from "../../../shared/pricing";
 import type { Product } from "../api";
 import { FSSAI, MESSAGES, PHONE_DISPLAY, PHOTO_BASE, WHATSAPP } from "../content";
 import { FruitPhoto, fruitColour, isPackPhoto, LoadState, OrderLines, PackFacts, Quantity, Totals, VegMark, WhatsApp } from "../parts";
-import { Link, scrollToHash, usePageTitle } from "../router";
+import { Link, scrollToSection, usePageTitle } from "../router";
 import { useShop } from "../shop";
 
 const SLIDES = [
@@ -287,7 +287,7 @@ export function Home() {
   const { catalogue, packs, comingSoon } = useShop();
   usePageTitle("Shree Phalamrtha dried fruit, from Honnavar | Shree Products");
   // Section links such as /#bulk land correctly once the fruits have loaded.
-  useEffect(scrollToHash, [catalogue]);
+  useEffect(scrollToSection, [catalogue]);
   return (
     <main id="top">
       <Hero />

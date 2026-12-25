@@ -1,5 +1,5 @@
 // Products and cart, shared by every shop page.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MAX_QUANTITY_PER_LINE, quote, type PricedLine, type Quote } from "../../shared/pricing";
 import { ApiError, fetchCatalogue, type Catalogue, type Product, type Variant } from "./api";
 import { loadCart, onCartChange, saveCart, type Cart } from "./cartStorage";
@@ -37,8 +37,20 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [cart, setCart] = useState<Cart>(loadCart);
 
-  useEffect(() => saveCart(cart), [cart]);
-  useEffect(() => onCartChange(setCart), []);
+  // A cart read from storage is never written back: by then another tab may
+  // have saved a newer one.
+  const fromStorage = useRef(new WeakSet<Cart>([cart]));
+  useEffect(() => {
+    if (!fromStorage.current.has(cart)) saveCart(cart);
+  }, [cart]);
+  useEffect(
+    () =>
+      onCartChange((stored) => {
+        fromStorage.current.add(stored);
+        setCart(stored);
+      }),
+    [],
+  );
 
   const load = useCallback(async (signal?: AbortSignal, fresh = false) => {
     try {

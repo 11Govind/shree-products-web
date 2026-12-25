@@ -79,6 +79,7 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - The back office is at `/admin`. It needs a Worker secret named `ADMIN_PASSWORD` (12 or more characters), set in
   Cloudflare under Workers & Pages › shree-products-preview › Settings › Variables and Secrets. Without it the
   admin stays closed. Changing it signs everyone out.
+- If an order email fails, the Orders page says so until the next one is sent.
 - New-order emails need two Worker secrets: `ALERT_EMAIL` (where to send them) and `RESEND_API_KEY` (from a free Resend
   account opened with that same address). Add both as secrets, not plain variables: a deploy removes plain variables
   that are not in `wrangler.jsonc`. The email has no customer details.

@@ -25,6 +25,7 @@ interface OrderList {
   page: number;
   pages: number;
   matching: number;
+  alerts: "off" | "failed" | "ok";
 }
 interface OrderDetail extends Omit<OrderSummary, "packs"> {
   addressLine1: string;
@@ -62,23 +63,18 @@ type SignedOut = (error: unknown) => boolean;
 export default function Admin({ path }: { path: string }) {
   const [session, setSession] = useState<"checking" | "in" | "out">("checking");
   const [setup, setSetup] = useState("");
-  const [alertsOn, setAlertsOn] = useState(true);
   const order = /^\/admin\/orders\/([A-Z0-9-]+)$/.exec(path);
   usePageTitle(`${order ? order[1] : path === "/admin/packs" ? "Prices and stock" : "Orders"} | Shree admin`);
 
   useEffect(() => {
-    if (session !== "checking") return;
-    api<{ alertsOn: boolean }>("/api/admin/session").then(
-      (data) => {
-        setAlertsOn(data.alertsOn);
-        setSession("in");
-      },
+    api("/api/admin/session").then(
+      () => setSession("in"),
       (error: unknown) => {
         if (error instanceof ApiError && error.status !== 401) setSetup(error.message);
         setSession("out");
       },
     );
-  }, [session]);
+  }, []);
 
   const signedOut: SignedOut = useCallback((error) => {
     const out = error instanceof ApiError && error.status === 401;
@@ -87,7 +83,7 @@ export default function Admin({ path }: { path: string }) {
   }, []);
 
   if (session === "checking") return <p className="ad-page">Loading…</p>;
-  if (session === "out") return <Login setup={setup} onDone={() => setSession("checking")} />;
+  if (session === "out") return <Login setup={setup} onDone={() => setSession("in")} />;
 
   const leave = () => {
     void api("/api/admin/logout", { method: "POST", body: {} }).finally(() => setSession("out"));
@@ -112,11 +108,6 @@ export default function Admin({ path }: { path: string }) {
         </nav>
       </header>
       <main className="ad-page">
-        {!alertsOn && (
-          <p className="ad-notice">
-            <strong>Email alerts are off.</strong> Check this page for new orders until the ALERT_EMAIL and RESEND_API_KEY secrets are added in Cloudflare.
-          </p>
-        )}
         {order ? <Detail key={order[1]} code={order[1]!} signedOut={signedOut} /> : path === "/admin/packs" ? <Packs signedOut={signedOut} /> : <Orders signedOut={signedOut} />}
       </main>
     </>
@@ -215,6 +206,16 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
           </a>
         </div>
       </div>
+      {list?.alerts === "off" && (
+        <p className="ad-notice">
+          <strong>Email alerts are off.</strong> Check this page for new orders until the ALERT_EMAIL and RESEND_API_KEY secrets are added in Cloudflare.
+        </p>
+      )}
+      {list?.alerts === "failed" && (
+        <p className="ad-notice" role="alert">
+          <strong>The last order email could not be sent.</strong> Check this page for new orders, and check the ALERT_EMAIL and RESEND_API_KEY secrets in Cloudflare.
+        </p>
+      )}
       <div className="ad-tabs" role="group" aria-label="Show orders by status">
         {tab("", "All", all)}
         {ORDER_STATUSES.map((s) => tab(s, STATUS_LABEL[s], list?.counts[s] ?? 0))}

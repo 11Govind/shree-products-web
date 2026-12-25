@@ -33,3 +33,9 @@ CREATE TABLE variant_changes (
   at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX variant_changes_at ON variant_changes(at);
+
+-- Whether the owner's email about the order went out, so the admin can warn
+-- when alerts stop working. NULL: no email was tried.
+ALTER TABLE orders ADD COLUMN alert_status TEXT CHECK (alert_status IN ('sent', 'failed'));
+ALTER TABLE orders ADD COLUMN alert_at TEXT;
+CREATE INDEX orders_alert ON orders(alert_at) WHERE alert_at IS NOT NULL;

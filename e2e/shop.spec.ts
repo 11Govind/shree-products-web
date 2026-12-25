@@ -258,3 +258,52 @@ test("UI-26 a server that never answers lets the customer try again", async ({ p
   await page.getByRole("button", { name: /Place order/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Slow.");
 });
+
+test("UI-27 Back returns to the same place after using Choose your packs", async ({ page }) => {
+  await page.getByRole("link", { name: "Choose your packs" }).click();
+  const more = page.getByRole("link", { name: "More about chikku" });
+  await more.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800); // let smooth scrolling finish
+  // Read at the click itself: Playwright may scroll a little to reach the link.
+  await page.evaluate(() => addEventListener("click", () => sessionStorage.setItem("test.y", String(scrollY)), { capture: true, once: true }));
+  await more.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Dried Chikku" })).toBeVisible();
+  await page.goBack();
+  await expect(fruit(page, "Dried Chikku")).toBeVisible();
+  const clickedAt = await page.evaluate(() => Number(sessionStorage.getItem("test.y")));
+  expect(clickedAt).toBeGreaterThan(1000);
+  // Smooth scrolling takes about a second to get there; it must then stay.
+  const offBy = () => page.evaluate((y) => Math.abs(scrollY - y), clickedAt);
+  await expect.poll(offBy).toBeLessThan(5);
+  await page.waitForTimeout(500);
+  expect(await offBy()).toBeLessThan(5);
+
+  // Links to a section still go there, also from another page.
+  await page.goto("/track");
+  await page.getByRole("link", { name: "Bulk orders" }).last().click();
+  await expect(page.getByRole("heading", { name: "Buying in bulk?" })).toBeInViewport();
+  // And so does an address with a section in it, opened directly.
+  await page.goto("/cart");
+  await page.goto("/?ref=instagram#questions");
+  await expect(page.getByRole("heading", { name: "Questions people ask us." })).toBeInViewport();
+});
+
+test("UI-28 fast clicks are all counted while a second tab is open", async ({ page, context }) => {
+  const other = await context.newPage();
+  await stubPhotos(other);
+  await other.goto("/");
+  await expect(fruit(other, "Dried Chikku")).toBeVisible();
+  for (let round = 0; round < 5; round++) {
+    await add(page, "Banana").click();
+    await page.evaluate(async () => {
+      for (let i = 0; i < 9; i++) {
+        document.querySelector<HTMLButtonElement>('[aria-label="One more pack of Banana"]')!.click();
+        await new Promise((r) => setTimeout(r, i % 3 ? 0 : 15));
+      }
+    });
+    await page.waitForTimeout(250);
+    await expect(page.locator(".orderbar")).toContainText("10 packs");
+    await expect(other.locator(".orderbar")).toContainText("10 packs");
+    for (let i = 0; i < 10; i++) await less(page, "Banana").click();
+  }
+});

@@ -5,7 +5,19 @@ import { formatRupees } from "../../shared/pricing";
 import type { Receipt } from "../../shared/orders";
 import type { Env } from "./http";
 
-export const alertsOn = (env: Env): boolean => Boolean(env.RESEND_API_KEY && env.ALERT_EMAIL);
+const alertsOn = (env: Env): boolean => Boolean(env.RESEND_API_KEY && env.ALERT_EMAIL);
+
+export type AlertState = "off" | "failed" | "ok";
+
+/** What the admin shows: "failed" until the next email goes out. */
+export async function alertState(env: Env): Promise<AlertState> {
+  if (!alertsOn(env)) return "off";
+  const last = await env.DB.prepare("SELECT alert_status FROM orders WHERE alert_at IS NOT NULL ORDER BY alert_at DESC LIMIT 1").first<{ alert_status: string }>();
+  return last?.alert_status === "failed" ? "failed" : "ok";
+}
+
+const record = (env: Env, code: string, status: "sent" | "failed") =>
+  env.DB.prepare("UPDATE orders SET alert_status = ?1, alert_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE code = ?2").bind(status, code);
 
 /** Never throws: a failed email must not affect the customer's order. */
 export async function alertOwner(env: Env, order: Receipt, kind: "New" | "Corrected", origin: string): Promise<void> {
@@ -20,6 +32,7 @@ export async function alertOwner(env: Env, order: Receipt, kind: "New" | "Correc
     "",
     `Open it: ${origin}/admin/orders/${order.code}`,
   ].join("\n");
+  let problem = "";
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -32,16 +45,24 @@ export async function alertOwner(env: Env, order: Receipt, kind: "New" | "Correc
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new Error(`status ${res.status}`);
+    if (!res.ok) problem = `status ${res.status}`;
   } catch (error) {
-    console.error("order_alert_failed", order.code, error instanceof Error ? error.message : String(error));
-    // Shown in the order's history, so a broken alert does not go unnoticed.
-    await env.DB.prepare(
-      `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
-       SELECT ?1, id, status, status, 'Email alert could not be sent', 'system' FROM orders WHERE code = ?2`,
-    )
-      .bind(crypto.randomUUID(), order.code)
-      .run()
-      .catch(() => undefined);
+    problem = error instanceof Error ? error.message : String(error);
+  }
+  try {
+    if (!problem) {
+      await record(env, order.code, "sent").run();
+      return;
+    }
+    console.error("order_alert_failed", order.code, problem);
+    await env.DB.batch([
+      record(env, order.code, "failed"),
+      env.DB.prepare(
+        `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+         SELECT ?1, id, status, status, ?2, 'system' FROM orders WHERE code = ?3`,
+      ).bind(crypto.randomUUID(), `Email alert could not be sent (${problem})`, order.code),
+    ]);
+  } catch (error) {
+    console.error("order_alert_not_recorded", order.code, String(error));
   }
 }

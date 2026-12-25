@@ -3,9 +3,19 @@ import { useEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent
 
 const CHANGED = "shree:navigate";
 
+// The section of the page a link asked for, such as "fruits" in "/#fruits".
+// It is kept here and not in the address: with a #section in the address, the
+// browser jumps to it on Back instead of returning to where the visitor was.
+let section = location.hash.slice(1);
+if (section) history.replaceState(null, "", location.pathname + location.search);
+
 export function navigate(to: string, replace = false): void {
-  if (replace) history.replaceState(null, "", to);
-  else history.pushState(null, "", to);
+  const [path = "/", asked = ""] = to.split("#");
+  section = asked;
+  if (!(asked && path === location.pathname)) {
+    if (replace) history.replaceState(null, "", path);
+    else history.pushState(null, "", path);
+  }
   window.dispatchEvent(new Event(CHANGED));
 }
 
@@ -15,11 +25,14 @@ export function usePath(): string {
     let last = location.pathname;
     const update = () => {
       setPath(location.pathname);
-      if (location.hash) requestAnimationFrame(scrollToHash);
+      if (section) requestAnimationFrame(scrollToSection);
       else if (location.pathname !== last) window.scrollTo({ top: 0, behavior: "instant" });
       last = location.pathname;
     };
-    const back = () => setPath((last = location.pathname));
+    const back = () => {
+      section = "";
+      setPath((last = location.pathname));
+    };
     window.addEventListener(CHANGED, update);
     window.addEventListener("popstate", back);
     return () => {
@@ -30,9 +43,8 @@ export function usePath(): string {
   return path;
 }
 
-export function scrollToHash(): void {
-  const id = location.hash.slice(1);
-  const target = id ? document.getElementById(id) : null;
+export function scrollToSection(): void {
+  const target = section ? document.getElementById(section) : null;
   if (!target) return;
   target.scrollIntoView();
   focusOn(target);
@@ -50,7 +62,7 @@ export function useFocusOnNewPage(path: string): void {
     if (last.current === path) return;
     last.current = path;
     const heading = document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("main");
-    if (heading && !location.hash) focusOn(heading);
+    if (heading && !section) focusOn(heading);
   }, [path]);
 }
 
