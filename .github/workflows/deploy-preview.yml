@@ -64,10 +64,13 @@ jobs:
 
       - name: Deploy to workers.dev
         if: steps.secrets.outputs.ready == 'true'
+        shell: bash
         run: |
+          set -o pipefail
           node scripts/check-preview-only.mjs
           npx wrangler deploy 2>&1 | tee deploy.log
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          if [ -z "$URL" ]; then echo "::error::No workers.dev address in the deploy output"; exit 1; fi
           echo "Preview: $URL"
           echo "### Preview deployed" >> "$GITHUB_STEP_SUMMARY"
           echo "$URL" >> "$GITHUB_STEP_SUMMARY"
