@@ -1,22 +1,15 @@
 // Pieces used on more than one page.
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ADDRESS, BRAND, FSSAI, INSTAGRAM, KANNADA, MAKER, PHONE_DISPLAY, sugarNote, WHATSAPP } from "../../shared/facts";
 import { formatRupees, MAX_QUANTITY_PER_LINE, type Quote } from "../../shared/pricing";
-import { waLink, type OrderLine } from "../../shared/orders";
+import { waLink, type OrderLine, type Review } from "../../shared/orders";
+import type { Product } from "./api";
 import { BrandMark } from "./BrandMark";
-import { FSSAI, INSTAGRAM, MESSAGES, PHOTO_BASE, PHOTOS, WHATSAPP } from "./content";
+import { MESSAGES, PHOTOS, type Photo } from "./content";
 import { Link } from "./router";
 import { packCount, useShop, type Pack } from "./shop";
 
-export function VegMark() {
-  return (
-    <svg className="veg" role="img" aria-label="Vegetarian" viewBox="0 0 24 24">
-      <rect x="1.5" y="1.5" width="21" height="21" fill="#fff" stroke="#0A7A34" strokeWidth="3" />
-      <circle cx="12" cy="12" r="5.5" fill="#0A7A34" />
-    </svg>
-  );
-}
-
-export function WhatsApp({ text, className, children }: { text: string; className: string; children: ReactNode }) {
+export function WhatsApp({ text, className, children }: { text: string; className?: string; children: ReactNode }) {
   return (
     <a className={className} href={waLink(WHATSAPP, text)} target="_blank" rel="noopener">
       {children}
@@ -24,60 +17,57 @@ export function WhatsApp({ text, className, children }: { text: string; classNam
   );
 }
 
-export function FruitPhoto({ slug, sizes, thumb = false, eager = false }: { slug: string; sizes: string; thumb?: boolean; eager?: boolean }) {
-  const photo = PHOTOS[slug];
-  if (!photo) return null;
-  const file = photo.pack ? "chikku-pack" : photo.key;
-  const large = !photo.pack && !thumb;
-  const set = (ext: string) => `${PHOTO_BASE}/${file}-800.${ext} 800w${large ? `, ${PHOTO_BASE}/${file}-1600.${ext} 1600w` : ""}`;
+const SIZES = { bowl: { small: 480, large: 900, ratio: 1, ext: "webp" }, pouch: { small: 420, large: 800, ratio: 1090 / 800, ext: "jpg" }, still: { small: 500, large: 500, ratio: 1, ext: "jpg" } } as const;
+
+export function Picture({ photo, sizes, eager = false, decorative = false }: { photo: Photo; sizes: string; eager?: boolean; decorative?: boolean }) {
+  const { small, large, ratio, ext } = SIZES[photo.kind];
+  const set = (type: string) => [...new Set([small, large])].map((w) => `/images/${photo.file}-${w}.${type} ${w}w`).join(", ");
   return (
-    <picture>
+    <picture className={`pic pic-${photo.kind}`}>
       <source type="image/avif" srcSet={set("avif")} sizes={sizes} />
       <img
-        src={`${PHOTO_BASE}/${file}-800.jpg`}
-        srcSet={set("jpg")}
+        src={`/images/${photo.file}-${large}.${ext}`}
+        srcSet={set(ext)}
         sizes={sizes}
-        alt={thumb ? "" : photo.alt}
-        width={photo.pack ? 800 : 1600}
-        height={photo.pack ? 1078 : 1066}
+        alt={decorative ? "" : photo.alt}
+        width={large}
+        height={Math.round(large * ratio)}
         loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : "auto"}
       />
     </picture>
   );
 }
 
-export const isPackPhoto = (slug: string): boolean => PHOTOS[slug]?.pack === true;
-export const fruitColour = (slug: string): string => `fruit-${PHOTOS[slug]?.key ?? "banana"}`;
+export const fruitColour = (slug: string): string => `tone-${PHOTOS[slug]?.colour ?? "banana"}`;
+
+/** The main photo on the fruit's own colour. */
+export function FruitPhoto({ slug, sizes, decorative }: { slug: string; sizes: string; decorative?: boolean }) {
+  const photo = PHOTOS[slug]?.photos[0];
+  return photo ? <Picture photo={photo} sizes={sizes} decorative={decorative} /> : null;
+}
 
 /** The small square photo beside a fruit's name. */
-export function Thumb({ slug, sizes }: { slug: string; sizes: string }) {
+export function Thumb({ slug }: { slug: string }) {
   return (
-    <span className={`thumb${isPackPhoto(slug) ? " thumb-pack" : ""}`}>
-      <FruitPhoto slug={slug} sizes={sizes} thumb />
+    <span className={`thumb ${fruitColour(slug)}`}>
+      <FruitPhoto slug={slug} sizes="96px" decorative />
     </span>
   );
 }
 
-export function PackFacts({ product, variant }: Pack) {
-  return (
-    <dl className="pack">
-      <div>
-        <dt>On the pack</dt>
-        <dd className="pack-name">{product.name}</dd>
-      </div>
-      <div>
-        <dt>Net weight</dt>
-        <dd className="pack-v num">{variant.packLabel}</dd>
-      </div>
-      <div>
-        <dt>Price</dt>
-        <dd className="num">{formatRupees(variant.pricePaise)}</dd>
-      </div>
-    </dl>
-  );
+export function KannadaName({ slug }: { slug: string }) {
+  const name = KANNADA[slug];
+  return name ? (
+    <span className="kannada" lang="kn">
+      {name}
+    </span>
+  ) : null;
 }
 
-/** "Add to order", then − 2 packs +, as on the live site. */
+export const SugarNote = ({ product }: { product: Product }) => <span className={`sugar${product.nothingAdded ? " sugar-none" : ""}`}>{sugarNote(product)}</span>;
+
+/** "Add to order", then − 2 packs +. */
 export function Quantity({ product, variant }: Pack) {
   const { cart, setQuantity } = useShop();
   const plus = useRef<HTMLButtonElement>(null);
@@ -93,14 +83,14 @@ export function Quantity({ product, variant }: Pack) {
   };
   if (n === 0) {
     return (
-      <button ref={add} type="button" className="btn qty-add" aria-label={`Add ${product.shortName} to order`} onClick={() => change(1)}>
+      <button ref={add} type="button" className="btn btn-wide" aria-label={`Add to order: ${product.shortName}`} onClick={() => change(1)}>
         Add to order
       </button>
     );
   }
   return (
     <div>
-      <div className="qty-step" role="group" aria-label={`${product.shortName} packs in your order`}>
+      <div className="qty" role="group" aria-label={`${product.shortName} packs in your order`}>
         <button type="button" className="qty-btn" aria-label={`One pack less of ${product.shortName}`} onClick={() => change(n - 1)} />
         <output className="qty-n num">{packCount(n)}</output>
         <button
@@ -114,18 +104,61 @@ export function Quantity({ product, variant }: Pack) {
       </div>
       {n >= MAX_QUANTITY_PER_LINE && (
         <p className="qty-max">
-          {MAX_QUANTITY_PER_LINE} packs is the most per order. For more,{" "}
-          <Link className="text-link" href="/#bulk">
-            ask about a bulk order
-          </Link>
-          .
+          {MAX_QUANTITY_PER_LINE} packs is the most per order. For more, <Link href="/#bulk">ask about a bulk order</Link>.
         </p>
       )}
     </div>
   );
 }
 
-/** "2 × Dried Banana (Sukeli), 100 g   ₹240", one row per pack, then any extra rows. */
+/** One pack of each fruit, with a way to take it back. */
+export function DiscoveryPack() {
+  const { catalogue, packs, cart, addOneOfEach, cancelOneOfEach } = useShop();
+  const button = useRef<HTMLButtonElement>(null);
+  const available = packs.filter((p) => p.variant.inStock);
+  if (!catalogue || available.length < 2) return null;
+  // The button just used is replaced, so keep keyboard focus on its successor.
+  const swap = (change: () => void) => {
+    change();
+    requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
+  };
+  const { deliveryFeePaise, freeFromPacks } = catalogue.delivery;
+  const total = available.reduce((sum, p) => sum + p.variant.pricePaise, 0);
+  const free = available.length >= freeFromPacks;
+  const has = available.every((p) => (cart[p.variant.sku] ?? 0) > 0);
+  return (
+    <section id="discovery" className="discovery" aria-labelledby="discovery-title">
+      <div className="discovery-text">
+        <h2 id="discovery-title">{available.length === 4 ? "Four Fruit Discovery Pack" : "One pack of each fruit"}</h2>
+        <p>
+          {available.map((p) => `${p.product.shortName} ${p.variant.packLabel}`).join(", ")}. One pack of each, so you can find the one you like.
+        </p>
+        <p className="discovery-price">
+          <strong className="num">{formatRupees(total)}</strong> {free ? "with free delivery" : `plus ${formatRupees(deliveryFeePaise)} delivery`}
+        </p>
+        {has ? (
+          <div className="discovery-done">
+            <p role="status">One of each is in your order.</p>
+            <button ref={button} type="button" className="btn btn-line" onClick={() => swap(cancelOneOfEach)}>
+              Cancel<span className="sr"> one of each</span>
+            </button>
+          </div>
+        ) : (
+          <button ref={button} type="button" className="btn btn-sun" onClick={() => swap(addOneOfEach)}>
+            Add one of each
+          </button>
+        )}
+      </div>
+      <div className="discovery-photos" aria-hidden="true">
+        {available.map((p) => (
+          <FruitPhoto key={p.variant.sku} slug={p.product.slug} sizes="(min-width: 860px) 260px, 42vw" decorative />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Rows such as "2 × Dried Banana (Sukeli), 100 g   ₹240", then any extra rows. */
 export function OrderLines({ lines, children }: { lines: OrderLine[]; children?: ReactNode }) {
   return (
     <ul className="summary-lines">
@@ -171,28 +204,94 @@ export function Totals({ quote }: { quote: Quote }) {
   );
 }
 
-export function Header() {
-  const { quote } = useShop();
-  const n = quote?.packs ?? 0;
+export function ReviewList({ reviews, showFruit = true }: { reviews: Review[]; showFruit?: boolean }) {
   return (
-    <header className="bar">
-      <div className="bar-inner">
-        <Link href="/" className="brand" aria-label="Shree Phalamruta, home">
-          <BrandMark />
-          <span>Shree Phalamruta</span>
-        </Link>
-        <nav className="bar-links" aria-label="Sections">
-          <Link href="/#fruits">Fruits</Link>
-          <Link href="/#made">How it's made</Link>
-          <Link href="/#bulk">Bulk orders</Link>
-          <Link href="/#questions">Questions</Link>
-          <Link href="/track">Track order</Link>
+    <ul className="reviews">
+      {reviews.map((r) => (
+        <li key={r.id}>
+          <span className="stars" role="img" aria-label={`${r.rating} out of 5 stars`}>
+            {"★".repeat(r.rating)}
+            {"☆".repeat(5 - r.rating)}
+          </span>
+          {r.text && <blockquote>{r.text}</blockquote>}
+          <p>
+            <strong>{r.firstName}</strong>
+            {showFruit && `, on ${r.product}`}
+          </p>
+          {r.reply && (
+            <p className="review-reply">
+              <strong>{MAKER}:</strong> {r.reply}
+            </p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const MENU = [
+  ["/#fruits", "Fruits"],
+  ["/about", "Our story"],
+  ["/#bulk", "Bulk orders"],
+  ["/#questions", "Questions"],
+  ["/track", "Track order"],
+] as const;
+
+export function Header({ path }: { path: string }) {
+  const { quote, catalogue } = useShop();
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => setOpen(false), [path]);
+  const n = quote?.packs ?? 0;
+  const links = MENU.map(([href, label]) => (
+    <Link key={href} href={href} aria-current={path === href ? "page" : undefined} onClick={() => setOpen(false)}>
+      {label}
+    </Link>
+  ));
+  return (
+    <>
+      {catalogue && (
+        <section className="announce" aria-label="Free delivery">
+          Free delivery anywhere in India on {catalogue.delivery.freeFromPacks} packs or more
+        </section>
+      )}
+      <header
+        className="bar"
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || !open) return;
+          setOpen(false);
+          toggle.current?.focus();
+        }}
+      >
+        <div className="bar-inner">
+          <Link href="/" className="brand" aria-label={`${BRAND}, home`}>
+            <span className="brand-mark">
+              <BrandMark size={30} />
+            </span>
+            <span>{BRAND}</span>
+          </Link>
+          <nav className="bar-links" aria-label="Main">
+            {links}
+          </nav>
+          <Link className="btn btn-sun btn-small" href="/cart">
+            Cart
+            {n > 0 && (
+              <span className="num">
+                {" "}
+                ({n}
+                <span className="sr"> {n === 1 ? "pack" : "packs"}</span>)
+              </span>
+            )}
+          </Link>
+          <button ref={toggle} type="button" className="menu-btn" aria-expanded={open} aria-controls="menu" onClick={() => setOpen((o) => !o)}>
+            Menu
+          </button>
+        </div>
+        <nav id="menu" className="menu" aria-label="Menu" hidden={!open}>
+          {links}
         </nav>
-        <Link className="btn btn-small" href={n > 0 ? "/cart" : "/#fruits"} aria-label={n > 0 ? `Cart, ${packCount(n)}` : "Order"}>
-          {n > 0 ? `Cart · ${n}` : "Order"}
-        </Link>
-      </div>
-    </header>
+      </header>
+    </>
   );
 }
 
@@ -200,14 +299,19 @@ export function OrderBar() {
   const { quote } = useShop();
   if (!quote || quote.packs === 0) return null;
   return (
-    <div className="orderbar">
-      <p className="orderbar-sum num" aria-live="polite">
-        {packCount(quote.packs)} · {formatRupees(quote.subtotalPaise)}
-      </p>
-      <Link href="/cart" className="btn btn-invert btn-small">
-        View cart and order
-      </Link>
-    </div>
+    <section className="orderbar" aria-label="Your order so far">
+      <div className="orderbar-inner">
+        <p className="num" aria-live="polite">
+          <strong>
+            {packCount(quote.packs)}, {formatRupees(quote.totalPaise)}
+          </strong>{" "}
+          <span>{quote.delivery.kind === "free" ? "with free delivery" : "with delivery"}</span>
+        </p>
+        <Link href="/cart" className="btn btn-sun btn-small">
+          View cart
+        </Link>
+      </div>
+    </section>
   );
 }
 
@@ -215,30 +319,38 @@ export function Footer() {
   return (
     <footer className="footer">
       <div className="wrap footer-inner">
-        <div className="brand">
-          <BrandMark size={30} />
-          <span>Shree Phalamruta</span>
+        <div>
+          <p className="footer-name">{BRAND}</p>
+          <address>
+            Made and sold by {MAKER}
+            <br />
+            {ADDRESS[0]}
+            <br />
+            {ADDRESS[1]}
+            <br />
+            FSSAI No. <span className="num">{FSSAI}</span>
+          </address>
         </div>
-        <address className="footer-facts">
-          Made and sold by Shree Products
-          <br />
-          Anneramnkeri, Salkod Post, Honnavar
-          <br />
-          Uttara Kannada, Karnataka 581334
-          <br />
-          FSSAI No. <span className="num">{FSSAI}</span>
-        </address>
-        <p className="footer-links">
-          <a href={INSTAGRAM} target="_blank" rel="noopener">
-            Instagram @_shree_products
+        <nav aria-label="Contact">
+          <h2>Talk to us</h2>
+          <WhatsApp text={MESSAGES.order}>WhatsApp</WhatsApp>
+          <a className="num" href={`tel:+${WHATSAPP}`}>
+            Call {PHONE_DISPLAY}
           </a>
-          <WhatsApp className="" text={MESSAGES.order}>
-            WhatsApp
-          </WhatsApp>
-          <Link href="/track">Track an order</Link>
+          <a href={INSTAGRAM} target="_blank" rel="noopener">
+            Instagram
+          </a>
           <Link href="/#bulk">Bulk orders</Link>
-        </p>
-        <p className="footer-copy">© Shree Products</p>
+        </nav>
+        <nav aria-label="Help and policies">
+          <h2>Help</h2>
+          <Link href="/track">Track or cancel an order</Link>
+          <Link href="/shipping">Delivery</Link>
+          <Link href="/refunds">Cancellations and refunds</Link>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
+        </nav>
+        <p className="footer-copy">© {MAKER}</p>
       </div>
     </footer>
   );

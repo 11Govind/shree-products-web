@@ -21,11 +21,11 @@
     "test:all": "npm run check && npm run test:e2e"
   },
   "dependencies": {
-    "@fontsource-variable/anek-latin": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@cloudflare/workers-types": "^5.20261210.1",
     "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.8",

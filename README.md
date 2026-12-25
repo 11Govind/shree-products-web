@@ -42,17 +42,27 @@ During frontend work, `npm run dev:web` gives hot reload and forwards `/api` to 
 
 ## Quality reports
 
-QA_TEST_PLAN.md, QA_TEST_RESULTS.md, QA_BUG_REPORT.md, SECURITY_REPORT.md, PERFORMANCE_REPORT.md, REGRESSION_REPORT.md, PRODUCTION_READINESS.md and TEST_EXECUTION_GUIDE.md, with raw evidence in `qa/evidence/`.
+From December 2026, before the current design (run `npm run test:all` for today's results): QA_TEST_PLAN.md, QA_TEST_RESULTS.md, QA_BUG_REPORT.md, SECURITY_REPORT.md, PERFORMANCE_REPORT.md, REGRESSION_REPORT.md, PRODUCTION_READINESS.md and TEST_EXECUTION_GUIDE.md, with raw evidence in `qa/evidence/`.
 
-## API (phase 0)
+## API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/health` | Liveness check |
 | GET | `/api/products` | Active and coming-soon products with packs, prices, stock status and the delivery rule |
-| POST | `/api/cart/quote` | Re-prices a cart on the server from the database. Prices sent by the browser are ignored. Bodies over 8 KB get 413 |
+| POST | `/api/orders` | Saves an order. The server works out the price; prices from the browser are ignored. Bodies over 8 KB get 413 |
+| POST | `/api/orders/track`, `/api/orders/cancel` | Need the order number and the mobile number. Cancelling works until the owner confirms |
+| GET, POST | `/api/reviews` | Approved reviews; a new review for a delivered order |
+| POST | `/api/count` | Adds one to an anonymous daily total |
+| | `/api/admin/...` | Orders, prices, reviews, shop details, numbers. Need a sign-in |
 
-The full endpoint plan (checkout, orders, tracking, reviews, admin) is in the architecture assessment.
+## Pages
+
+`worker/src/page.ts` sends every page with its own title, description, sharing card, product data and readable text, and the fruits
+and prices inside it. React then takes over. Unknown addresses answer 404. Facts such as the address and FSSAI number are in
+`shared/facts.ts`; delivery time, returns policy and the complaints contact are typed by the owner in the admin under Shop details.
+
+Search engines may list pages only when the address is exactly `shree-products.com`. Any other address, such as the preview, answers `noindex`.
 
 ## Preview deployment
 
@@ -60,7 +70,7 @@ The store deploys to a private preview address, `https://shree-products-preview.
 
 - The Worker has no routes or custom domain. `scripts/check-preview-only.mjs` stops any deploy if one is added.
 - The preview database is a separate D1 database, `shree-products-preview`.
-- Search engines are blocked (`noindex` header, `robots.txt`).
+- Search engines are told not to list it (`noindex`).
 
 `.github/workflows/deploy-preview.yml` deploys on every merge to `main` (or by hand from the Actions tab) once two repository secrets exist:
 
@@ -79,6 +89,8 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - The back office is at `/admin`. It needs a Worker secret named `ADMIN_PASSWORD` (12 or more characters), set in
   Cloudflare under Workers & Pages › shree-products-preview › Settings › Variables and Secrets. Without it the
   admin stays closed. Changing it signs everyone out.
+- Steps: placed, confirmed by the owner, paid, packed, sent, delivered. The customer can cancel or correct an order until it is confirmed.
+- "Remove customer details" on a finished order deletes the name, phone and address and keeps what was sold.
 - If an order email fails, the Orders page says so until the next one is sent.
 - New-order emails need two Worker secrets: `ALERT_EMAIL` (where to send them) and `RESEND_API_KEY` (from a free Resend
   account opened with that same address). Add both as secrets, not plain variables: a deploy removes plain variables
@@ -86,10 +98,24 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - For local use: `npx wrangler dev --var ADMIN_PASSWORD:any-long-local-password`.
 - Ordering, tracking and wrong passwords are rate limited per visitor.
 
-## Roadmap
+## Design
 
-- **Done:** storefront in the live site's design, cart, checkout with manual UPI, confirmation, tracking, and the
-  admin (orders, prices, in stock / sold out).
-- **Before go-live:** copy the photos into `web/public/images` and change `PHOTO_BASE` in `web/src/content.ts`
-  (the preview loads them from the live site); privacy, returns and delivery-time text; remove noindex.
-- **Later:** verified reviews, counted stock, payment gateway.
+The look comes from the pouch: leaf green, sun yellow and round lettering (Baloo Tamma 2 with Anek Latin, both under the Open Font
+License in `web/public/fonts/OFL.txt`; the files hold only the letters the shop uses, including four Kannada words). A new Kannada word
+needs a new `baloo-kannada.woff2`. Each fruit has one solid colour. The bowl photos are the shop's own photos with the background removed.
+
+## Going live, and going back
+
+Not done yet, and only with the owner's approval.
+
+1. The owner fills in Shop details, reads the policy pages, and places one test order that arrives by email.
+2. Note the current settings of the live Cloudflare Pages project and keep that project.
+3. Create a separate production Worker and D1 database, apply the migrations, set the secrets.
+4. Move the `shree-products.com` custom domain from the Pages project to the production Worker.
+5. Check the home page, one order, tracking and `/sitemap.xml`; then add the site to Google Search Console.
+
+To go back, move the custom domain to the Pages project again. Orders already placed stay in D1 and in the admin on the Worker's own address.
+
+## Later
+
+Payment gateway, Turnstile, counted stock, gift packs, a Kannada version.

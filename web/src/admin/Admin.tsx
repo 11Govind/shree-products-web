@@ -1,12 +1,13 @@
 // The back office: orders and packs, for the owner only. Every request is
 // checked by the Worker; hiding this page is not what protects the data.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
+import { NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { api, ApiError } from "../api";
 import { BrandMark } from "../BrandMark";
 import { OrderLines, Problem } from "../parts";
 import { Link, navigate, usePageTitle } from "../router";
+import { Numbers, ReviewsAdmin, ShopDetails } from "./More";
 import "./admin.css";
 
 interface OrderSummary {
@@ -17,6 +18,7 @@ interface OrderSummary {
   city: string;
   totalPaise: number;
   packs: number;
+  confirmed: boolean;
   createdAt: string;
 }
 interface OrderList {
@@ -27,7 +29,9 @@ interface OrderList {
   matching: number;
   alerts: "off" | "failed" | "ok";
 }
-interface OrderDetail extends Omit<OrderSummary, "packs"> {
+interface OrderDetail extends Omit<OrderSummary, "packs" | "confirmed"> {
+  confirmedAt: string | null;
+  detailsRemovedAt: string | null;
   addressLine1: string;
   addressLine2: string;
   state: string;
@@ -54,17 +58,26 @@ interface PackList {
   changes: Array<{ name: string; change: string; at: string }>;
 }
 
-const when = (at: string) =>
+export const when = (at: string) =>
   new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-const reason = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong. Please try again.");
+export const reason = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong. Please try again.");
 
-type SignedOut = (error: unknown) => boolean;
+export type SignedOut = (error: unknown) => boolean;
+
+const PAGES = [
+  ["/admin", "Orders", Orders],
+  ["/admin/packs", "Prices and stock", Packs],
+  ["/admin/reviews", "Reviews", ReviewsAdmin],
+  ["/admin/shop", "Shop details", ShopDetails],
+  ["/admin/numbers", "Numbers", Numbers],
+] as const;
 
 export default function Admin({ path }: { path: string }) {
   const [session, setSession] = useState<"checking" | "in" | "out">("checking");
   const [setup, setSetup] = useState("");
   const order = /^\/admin\/orders\/([A-Z0-9-]+)$/.exec(path);
-  usePageTitle(`${order ? order[1] : path === "/admin/packs" ? "Prices and stock" : "Orders"} | Shree admin`);
+  const [here, title, Page] = PAGES.find(([href]) => href === path) ?? PAGES[0];
+  usePageTitle(`${order ? order[1] : title} | Shree admin`);
 
   useEffect(() => {
     api("/api/admin/session").then(
@@ -92,23 +105,24 @@ export default function Admin({ path }: { path: string }) {
     <>
       <header className="ad-bar">
         <Link href="/admin" className="brand">
-          <BrandMark size={28} />
+          <span className="brand-mark">
+            <BrandMark size={28} />
+          </span>
           <span>Shree admin</span>
         </Link>
         <nav aria-label="Admin">
-          <Link href="/admin" aria-current={path !== "/admin/packs" ? "page" : undefined}>
-            Orders
-          </Link>
-          <Link href="/admin/packs" aria-current={path === "/admin/packs" ? "page" : undefined}>
-            Prices and stock
-          </Link>
+          {PAGES.map(([href, label]) => (
+            <Link key={href} href={href} aria-current={href === here ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
           <button type="button" onClick={leave}>
             Sign out
           </button>
         </nav>
       </header>
       <main className="ad-page">
-        {order ? <Detail key={order[1]} code={order[1]!} signedOut={signedOut} /> : path === "/admin/packs" ? <Packs signedOut={signedOut} /> : <Orders signedOut={signedOut} />}
+        {order ? <Detail key={order[1]} code={order[1]!} signedOut={signedOut} /> : <Page signedOut={signedOut} />}
       </main>
     </>
   );
@@ -218,7 +232,7 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
       )}
       <div className="ad-tabs" role="group" aria-label="Show orders by status">
         {tab("", "All", all)}
-        {ORDER_STATUSES.map((s) => tab(s, STATUS_LABEL[s], list?.counts[s] ?? 0))}
+        {ORDER_STATUSES.map((s) => tab(s, s === "pending" ? "New and unpaid" : STATUS_LABEL[s], list?.counts[s] ?? 0))}
       </div>
       <div className="field ad-search">
         <label htmlFor="a-q" className="sr">
@@ -249,7 +263,7 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
                   </Link>
                 </td>
                 <td>
-                  <Badge status={o.status} />
+                  <Badge status={o.status} confirmed={o.confirmed} />
                 </td>
                 <td>
                   {o.name}
@@ -282,7 +296,9 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
   );
 }
 
-const Badge = ({ status }: { status: OrderStatus }) => <span className={`badge badge-${status}`}>{STATUS_LABEL[status]}</span>;
+const Badge = ({ status, confirmed }: { status: OrderStatus; confirmed: boolean }) => (
+  <span className={`badge badge-${status === "pending" && confirmed ? "confirmed" : status}`}>{statusName(status, confirmed)}</span>
+);
 
 const ACTION: Record<OrderStatus, string> = {
   pending: "Move back to new",
@@ -302,7 +318,9 @@ function customerMessage(o: OrderDetail): string {
   const items = o.lines.map((l) => `${l.quantity} x ${l.name} (${l.packLabel})`).join(", ");
   switch (o.status) {
     case "pending":
-      return `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.`;
+      return o.confirmedAt
+        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}. Please pay by UPI to: `
+        : `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.`;
     case "paid":
     case "processing":
       return `${hello} We have received ${total} for order ${o.code}. We are packing it now.`;
@@ -348,10 +366,17 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   const move = (to: OrderStatus) => {
     if ((to === "cancelled" || to === "refunded") && !window.confirm(`${ACTION[to]}: ${order.code}?`)) return;
     void run(
-      () => api(`/api/admin/orders/${code}/status`, { method: "POST", body: { from: order.status, to, ...form } }),
-      `Order is now ${STATUS_LABEL[to].toLowerCase()}.`,
+      () => api(`/api/admin/orders/${code}/status`, { method: "POST", body: { from: order.status, to, totalPaise: order.totalPaise, ...form } }),
+      `Order is now ${statusName(to, order.confirmedAt !== null).toLowerCase()}.`,
     );
   };
+  const confirmOrder = () =>
+    run(() => api(`/api/admin/orders/${code}/confirm`, { method: "POST", body: { totalPaise: order.totalPaise } }), "Order confirmed. Send the customer the UPI details.");
+  const removeDetails = () => {
+    if (!window.confirm(`Remove the name, phone and address from ${order.code}? This cannot be undone.`)) return;
+    void run(() => api(`/api/admin/orders/${code}/remove-details`, { method: "POST", body: {} }), "Customer details removed.");
+  };
+  const isNew = order.status === "pending" && order.confirmedAt === null;
   const save = (event: FormEvent) => {
     event.preventDefault();
     void run(() => api(`/api/admin/orders/${code}`, { method: "PATCH", body: form }), "Details saved.");
@@ -368,11 +393,11 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   return (
     <>
       <p className="crumb">
-        <Link href="/admin">← All orders</Link>
+        <Link href="/admin">All orders</Link>
       </p>
       <div className="ad-head">
         <h1 className="num">{order.code}</h1>
-        <Badge status={order.status} />
+        <Badge status={order.status} confirmed={order.confirmedAt !== null} />
         <span className="muted num">Placed {when(order.createdAt)}</span>
       </div>
       <div className="ad-cols">
@@ -392,6 +417,10 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
           </section>
           <section className="ad-card">
             <h2>Customer</h2>
+            {order.detailsRemovedAt ? (
+              <p>Name, phone and address were removed on {when(order.detailsRemovedAt)}.</p>
+            ) : (
+              <>
             <address>
               <strong>{order.name}</strong>
               <br />
@@ -413,6 +442,13 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
             <a className="btn btn-small" href={waLink(`91${order.phone}`, customerMessage(order))} target="_blank" rel="noopener">
               Message on WhatsApp
             </a>
+                {next.every((to) => to === "refunded" || isBack(to)) && (
+                  <button type="button" className="ad-btn ad-remove" disabled={busy} onClick={removeDetails}>
+                    Remove customer details
+                  </button>
+                )}
+              </>
+            )}
           </section>
           <section className="ad-card">
             <h2>History</h2>
@@ -443,9 +479,14 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
             </button>
           </form>
           <div className="ad-actions">
+            {isNew && (
+              <button type="button" disabled={busy} className="btn btn-wide" onClick={() => void confirmOrder()}>
+                Confirm order
+              </button>
+            )}
             {next.map((to, i) => (
-              <button key={to} type="button" disabled={busy} className={i === 0 ? "btn btn-wide" : "ad-btn"} onClick={() => move(to)}>
-                {isBack(to) ? `Undo: back to ${STATUS_LABEL[to].toLowerCase()}` : ACTION[to]}
+              <button key={to} type="button" disabled={busy} className={i === 0 && !isNew ? "btn btn-wide" : "ad-btn"} onClick={() => move(to)}>
+                {isBack(to) ? `Undo: back to ${statusName(to, order.confirmedAt !== null).toLowerCase()}` : ACTION[to]}
               </button>
             ))}
             {next.length === 0 && <p className="muted">This order is closed.</p>}

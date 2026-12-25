@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BRAND } from "../../../shared/facts";
 import { whatsappOrderText } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { loadLastOrder, type LastOrder } from "../orderStorage";
@@ -12,30 +13,29 @@ export function ConfirmationPage({ code }: { code: string }) {
 }
 
 function ThankYou({ receipt, customer }: LastOrder) {
-  usePageTitle(`Order ${receipt.code} | Shree Phalamruta`);
+  usePageTitle(`Order ${receipt.code} | ${BRAND}`);
   return (
     <main className="page wrap">
-      <p className="tick" aria-hidden="true">
-        ✓
-      </p>
       <h1>Thank you, {customer.name.split(" ")[0]}.</h1>
-      <p className="lede">Your order is saved. Please send it to us on WhatsApp too, so we can confirm it quickly.</p>
+      <p className="lede">Your order is placed. Send it to us on WhatsApp too, so we can confirm it quickly.</p>
       <p className="order-code">
-        Order <strong className="num">{receipt.code}</strong>
+        Order number <strong className="num">{receipt.code}</strong>
       </p>
-      <div className="close-actions">
+      <p className="muted">Keep this number. You need it, with your mobile number, to track or cancel the order.</p>
+      <div className="actions">
         <WhatsApp className="btn" text={whatsappOrderText(receipt, customer)}>
           Send order on WhatsApp
         </WhatsApp>
-        <Link className="text-link" href="/track">
-          Track this order
+        <Link className="text-link" href={`/track?order=${receipt.code}`}>
+          Track or cancel this order
         </Link>
       </div>
       <div className="two confirm">
         <section>
           <h2 className="h-small">What happens next</h2>
           <ol className="next">
-            <li>We confirm your order on WhatsApp, and you pay by UPI.</li>
+            <li>We confirm your order on WhatsApp. Until then you can cancel it on the tracking page.</li>
+            <li>You pay by UPI.</li>
             <li>We pack your fruit in Honnavar and send it by India Post.</li>
             <li>You get the India Post tracking number to follow the parcel.</li>
           </ol>

@@ -1,4 +1,0 @@
-# Pre-launch build: keep search engines out until this replaces the live site.
-# At go-live, replace with "Allow: /" and a Sitemap line.
-User-agent: *
-Disallow: /

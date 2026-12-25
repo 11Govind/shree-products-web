@@ -20,7 +20,7 @@ const record = (env: Env, code: string, status: "sent" | "failed") =>
   env.DB.prepare("UPDATE orders SET alert_status = ?1, alert_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE code = ?2").bind(status, code);
 
 /** Never throws: a failed email must not affect the customer's order. */
-export async function alertOwner(env: Env, order: Receipt, kind: "New" | "Corrected", origin: string): Promise<void> {
+export async function alertOwner(env: Env, order: Receipt, kind: "New" | "Corrected" | "Cancelled", origin: string): Promise<void> {
   if (!alertsOn(env)) return;
   const packs = order.lines.reduce((sum, l) => sum + l.quantity, 0);
   const text = [

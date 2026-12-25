@@ -1,7 +1,7 @@
 // Placing and tracking orders. Orders are saved in D1 before the customer is
 // sent to WhatsApp, so an order is never lost if the message is not sent.
 
-import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt } from "../../shared/orders";
+import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt, type TrackStep } from "../../shared/orders";
 import type { Quote } from "../../shared/pricing";
 import { alertOwner } from "./alert";
 import { priceCart } from "./catalogue";
@@ -35,6 +35,7 @@ interface OrderRow {
   city: string;
   pincode: string;
   tracking_number: string | null;
+  confirmed_at: string | null;
 }
 
 export async function orderLines(env: Env, orderId: string): Promise<OrderLine[]> {
@@ -172,16 +173,16 @@ async function correctOrder(env: Env, saved: SavedOrder, { customer, quote, deli
     env.DB.prepare(
       `UPDATE orders SET customer_name = ?2, phone = ?3, address_line1 = ?4, address_line2 = ?5, city = ?6, state = ?7, pincode = ?8,
          subtotal_paise = ?9, delivery_paise = ?10, total_paise = ?11, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       WHERE id = ?1 AND status = 'pending'`,
+       WHERE id = ?1 AND status = 'pending' AND confirmed_at IS NULL`,
     ).bind(
       saved.id, customer.name, customer.phone, customer.addressLine1, customer.addressLine2, customer.city, customer.state,
       customer.pincode, quote.subtotalPaise, deliveryPaise, quote.totalPaise,
     ),
-    env.DB.prepare("DELETE FROM order_items WHERE order_id = ?1 AND EXISTS (SELECT 1 FROM orders WHERE id = ?1 AND status = 'pending')").bind(saved.id),
+    env.DB.prepare("DELETE FROM order_items WHERE order_id = ?1 AND EXISTS (SELECT 1 FROM orders WHERE id = ?1 AND status = 'pending' AND confirmed_at IS NULL)").bind(saved.id),
     ...insertItems(env, saved.id, quote.lines, variantIds),
     env.DB.prepare(
       `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
-       SELECT ?1, id, status, status, 'Order details corrected', 'customer' FROM orders WHERE id = ?2 AND status = 'pending'`,
+       SELECT ?1, id, status, status, 'Order details corrected', 'customer' FROM orders WHERE id = ?2 AND status = 'pending' AND confirmed_at IS NULL`,
     ).bind(crypto.randomUUID(), saved.id),
   ]);
   if (updated?.meta.changes !== 1) {
@@ -193,36 +194,115 @@ function insertItems(env: Env, orderId: string, lines: OrderLine[], variantIds: 
   return lines.map((line) =>
     env.DB.prepare(
       `INSERT INTO order_items (order_id, variant_id, product_name, pack_label, unit_price_paise, quantity)
-       SELECT id, ?2, ?3, ?4, ?5, ?6 FROM orders WHERE id = ?1 AND status = 'pending'`,
+       SELECT id, ?2, ?3, ?4, ?5, ?6 FROM orders WHERE id = ?1 AND status = 'pending' AND confirmed_at IS NULL`,
     ).bind(orderId, variantIds.get(line.sku) as string, line.name, line.packLabel, line.unitPricePaise, line.quantity),
   );
+}
+
+async function findByCodeAndPhone(env: Env, body: Record<string, unknown>): Promise<OrderRow> {
+  const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+  const phone = normalisePhone(body.phone);
+  // Orders whose details were removed have an empty phone, so an empty one must never match.
+  const row = /^[6-9]\d{9}$/.test(phone)
+    ? await env.DB.prepare("SELECT * FROM orders WHERE code = ?1 AND phone = ?2").bind(code, phone).first<OrderRow>()
+    : null;
+  if (!row) throw new HttpError(404, "No order matches that number and mobile number.");
+  return row;
+}
+
+async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown>> {
+  const [history, items] = await Promise.all([
+    env.DB.prepare(
+      `SELECT to_status AS status, MAX(at) AS at FROM order_status_history
+       WHERE order_id = ?1 AND from_status IS NOT to_status GROUP BY to_status`,
+    )
+      .bind(row.id)
+      .all<{ status: OrderStatus; at: string }>(),
+    row.status === "delivered"
+      ? env.DB.prepare(
+          `SELECT DISTINCT p.slug, p.name, EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = ?1 AND r.product_id = p.id) AS reviewed
+           FROM order_items i JOIN variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id WHERE i.order_id = ?1 ORDER BY p.sort_order`,
+        )
+          .bind(row.id)
+          .all<{ slug: string; name: string; reviewed: number }>()
+      : null,
+  ]);
+  const times = new Map<string, string | null>(history.results.map((r) => [r.status, r.at]));
+  times.set("placed", row.created_at);
+  times.set("confirmed", row.confirmed_at);
+  const closed = row.status === "cancelled" || row.status === "refunded";
+  const reached = row.status === "pending" ? (row.confirmed_at ? 1 : 0) : TRACK_STEPS.indexOf(row.status as TrackStep);
+  return {
+    order: await receipt(env, row),
+    confirmed: row.confirmed_at !== null,
+    canCancel: row.status === "pending" && row.confirmed_at === null,
+    city: row.city,
+    pincode: row.pincode,
+    trackingNumber: row.tracking_number,
+    closedAt: closed ? (times.get(row.status) ?? null) : null,
+    steps: TRACK_STEPS.map((step, i) => ({ step, done: i <= reached, at: i <= reached ? (times.get(step) ?? null) : null })),
+    reviewable: (items?.results ?? []).map((p) => ({ ...p, reviewed: p.reviewed === 1 })),
+  };
 }
 
 /** Needs both the order code and the mobile number it was placed with. */
 export async function trackOrder(request: Request, env: Env): Promise<Response> {
   await countHit(request, env, TRACK_LIMIT);
-  const body = await readJson(request);
-  const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
-  const row = await env.DB.prepare("SELECT * FROM orders WHERE code = ?1 AND phone = ?2")
-    .bind(code, normalisePhone(body.phone))
-    .first<OrderRow>();
-  if (!row) throw new HttpError(404, "No order matches that code and mobile number.");
+  return json(await tracking(env, await findByCodeAndPhone(env, await readJson(request))));
+}
 
-  const { results } = await env.DB.prepare(
-    `SELECT to_status AS status, MAX(at) AS at FROM order_status_history
-     WHERE order_id = ?1 AND from_status IS NOT to_status GROUP BY to_status`,
+/** A customer may cancel until the owner has confirmed the order. */
+export async function cancelOrder(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  await countHit(request, env, TRACK_LIMIT);
+  const body = await readJson(request);
+  const row = await findByCodeAndPhone(env, body);
+  const [, updated] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO order_status_history (id, order_id, from_status, to_status, actor)
+       SELECT ?1, id, status, 'cancelled', 'customer' FROM orders WHERE id = ?2 AND status = 'pending' AND confirmed_at IS NULL`,
+    ).bind(crypto.randomUUID(), row.id),
+    env.DB.prepare(
+      `UPDATE orders SET status = 'cancelled', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?1 AND status = 'pending' AND confirmed_at IS NULL`,
+    ).bind(row.id),
+  ]);
+  const now = await findByCodeAndPhone(env, body);
+  if (updated?.meta.changes !== 1) {
+    if (now.status === "cancelled") return json(await tracking(env, now)); // a second tap, or a lost reply
+    throw new HttpError(409, "We have already confirmed this order, so it can't be cancelled here. Please message us on WhatsApp.");
+  }
+  ctx.waitUntil(alertOwner(env, await receipt(env, now), "Cancelled", new URL(request.url).origin));
+  return json(await tracking(env, now));
+}
+
+const plain = (value: unknown, max: number): string =>
+  typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim().slice(0, max) : "";
+
+/** Only someone holding a delivered order can review, once per fruit. Shown after the owner approves it. */
+export async function addReview(request: Request, env: Env): Promise<Response> {
+  await countHit(request, env, TRACK_LIMIT);
+  const body = await readJson(request);
+  const row = await findByCodeAndPhone(env, body);
+  if (row.status !== "delivered") throw new HttpError(409, "You can review an order once it has been delivered.");
+  const { rating } = body;
+  const firstName = plain(body.firstName, 40);
+  if (!Number.isInteger(rating) || (rating as number) < 1 || (rating as number) > 5) throw new HttpError(400, "Choose 1 to 5 stars.");
+  if (!firstName) throw new HttpError(400, "Please enter the first name to show with your review.");
+  const added = await env.DB.prepare(
+    `INSERT INTO reviews (id, order_id, product_id, rating, body, first_name)
+     SELECT ?1, i.order_id, p.id, ?4, ?5, ?6 FROM order_items i JOIN variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id
+     WHERE i.order_id = ?2 AND p.slug = ?3 LIMIT 1 ON CONFLICT (order_id, product_id) DO NOTHING`,
   )
-    .bind(row.id)
-    .all<{ status: OrderStatus; at: string }>();
-  const times = new Map(results.map((r) => [r.status, r.at]));
-  times.set("pending", row.created_at); // undoing a payment must not move it
-  const reached = TRACK_STEPS.indexOf(row.status);
-  return json({
-    order: await receipt(env, row),
-    city: row.city,
-    pincode: row.pincode,
-    trackingNumber: row.tracking_number,
-    closedAt: reached === -1 ? (times.get(row.status) ?? null) : null,
-    steps: TRACK_STEPS.map((status, i) => ({ status, done: i <= reached, at: i <= reached ? (times.get(status) ?? null) : null })),
-  });
+    .bind(crypto.randomUUID(), row.id, plain(body.slug, 60), rating, plain(body.text, 1000), firstName)
+    .run();
+  if (added.meta.changes !== 1) throw new HttpError(409, "You have already reviewed this fruit, or it was not in this order.");
+  return json(await tracking(env, row), 201);
+}
+
+export async function listReviews(_request: Request, env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at
+     FROM reviews r JOIN products p ON p.id = r.product_id WHERE r.status = 'approved' ORDER BY r.created_at DESC LIMIT 60`,
+  ).all();
+  return json({ reviews: results }, 200, { "cache-control": "public, max-age=60" });
 }

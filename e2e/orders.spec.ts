@@ -1,6 +1,6 @@
 // Orders and admin API: money, privacy and access control.
-import { expect, test } from "@playwright/test";
-import { ADMIN_PASSWORD, customer, order } from "./helpers";
+
+import { ADMIN_PASSWORD, customer, expect, order, test } from "./helpers";
 
 test.describe("placing orders", () => {
   test("ORD-01 saves an order priced by the server", async ({ request }) => {
@@ -72,6 +72,8 @@ test.describe("admin access", () => {
   for (const [method, path] of [
     ["GET", "session"], ["GET", "orders"], ["GET", "orders.csv"], ["GET", "orders/SP-0101-AAAA"], ["PATCH", "orders/SP-0101-AAAA"],
     ["POST", "orders/SP-0101-AAAA/status"], ["GET", "variants"], ["PATCH", "variants/banana-100g"],
+    ["POST", "orders/SP-0101-AAAA/confirm"], ["POST", "orders/SP-0101-AAAA/remove-details"], ["GET", "reviews"],
+    ["PATCH", "reviews/00000000-0000-0000-0000-000000000000"], ["GET", "shop"], ["PATCH", "shop"], ["GET", "numbers"],
   ] as const) {
     test(`SEC-21 ${method} ${path} needs a sign-in`, async ({ request }) => {
       const data = method === "GET" ? undefined : {};

@@ -1,196 +1,76 @@
-// The home page, section for section as on the live site.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { INTRO, PAGES, questions, TAGLINE } from "../../../shared/facts";
 import { formatRupees } from "../../../shared/pricing";
-import type { Product } from "../api";
-import { FSSAI, MESSAGES, PHONE_DISPLAY, PHOTO_BASE, WHATSAPP } from "../content";
-import { FruitPhoto, fruitColour, isPackPhoto, LoadState, OrderLines, PackFacts, Quantity, Totals, VegMark, WhatsApp } from "../parts";
+import { MESSAGES, PHOTOS, STEPS } from "../content";
+import { count } from "../count";
+import { DiscoveryPack, FruitPhoto, fruitColour, KannadaName, LoadState, Picture, Quantity, ReviewList, SugarNote, WhatsApp } from "../parts";
+import { useReviews } from "../reviews";
 import { Link, scrollToSection, usePageTitle } from "../router";
 import { useShop } from "../shop";
 
-const SLIDES = [
-  { key: "papaya", name: "Papaya", alt: "Dried papaya strips heaped in a glass bowl, seen from above" },
-  { key: "banana", name: "Banana", alt: "Dried banana rounds heaped in a glass bowl, seen from above" },
-  { key: "pineapple", name: "Pineapple", alt: "Dried pineapple rings in and around a glass bowl, seen from above" },
-] as const;
-
 function Hero() {
-  const [current, setCurrent] = useState(0);
-  const [ready, setReady] = useState(false); // the other photos load after the first
-  const [reduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [playing, setPlaying] = useState(!reduced);
-  const [visible, setVisible] = useState(true);
-  const box = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (document.readyState === "complete") return setReady(true);
-    const done = () => setReady(true);
-    window.addEventListener("load", done, { once: true });
-    return () => window.removeEventListener("load", done);
-  }, []);
-  useEffect(() => {
-    const seen = new IntersectionObserver(([entry]) => setVisible(entry?.isIntersecting ?? true));
-    if (box.current) seen.observe(box.current);
-    return () => seen.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!ready || !playing || !visible) return;
-    const timer = setInterval(() => !document.hidden && setCurrent((i) => (i + 1) % SLIDES.length), 3000);
-    return () => clearInterval(timer);
-  }, [ready, playing, visible]);
-
-  const next = SLIDES[(current + 1) % SLIDES.length]!;
+  const { quote, packs } = useShop();
+  const cheapest = packs.filter((p) => p.variant.inStock).map((p) => p.variant.pricePaise);
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <div className="hero-photo window" ref={box}>
-        {SLIDES.map((slide, i) =>
-          i === 0 || ready ? (
-            <picture key={slide.key} className={`hero-slide${i === current ? " is-on" : ""}`} aria-hidden={i !== current}>
-              <source
-                type="image/avif"
-                srcSet={`${PHOTO_BASE}/${slide.key}-hero-800.avif 800w, ${PHOTO_BASE}/${slide.key}-hero-1200.avif 1200w`}
-                sizes="(min-width: 860px) 56vw, 100vw"
-              />
-              <img
-                src={`${PHOTO_BASE}/${slide.key}-hero-800.jpg`}
-                srcSet={`${PHOTO_BASE}/${slide.key}-hero-800.jpg 800w, ${PHOTO_BASE}/${slide.key}-hero-1200.jpg 1200w`}
-                sizes="(min-width: 860px) 56vw, 100vw"
-                alt={slide.alt}
-                width={1200}
-                height={900}
-                fetchPriority={i === 0 ? "high" : "auto"}
-              />
-            </picture>
-          ) : null,
-        )}
-        <VegMark />
-        {ready && (
-          <div className="hero-pick">
-            <button
-              type="button"
-              className="hero-name"
-              aria-label={`Photo: ${SLIDES[current]!.name}. Show ${next.name}.`}
-              onClick={() => {
-                setPlaying(false);
-                setCurrent((i) => (i + 1) % SLIDES.length);
-              }}
-            >
-              {SLIDES[current]!.name}
-            </button>
-            {!reduced && (
-              <button
-                type="button"
-                className="hero-pause"
-                aria-pressed={!playing}
-                aria-label={playing ? "Stop changing photos" : "Start changing photos"}
-                onClick={() => setPlaying((p) => !p)}
-              />
-            )}
-          </div>
-        )}
-      </div>
-      <div className="hero-label">
-        <h1 className="ing" id="hero-title">
-          <span className="ing-k">Dried with care,</span>{" "}
-          <span className="ing-v">
-            served
-            <br />
-            with love.
-          </span>
-        </h1>
-        <p className="hero-facts">
-          Shree Phalamruta dried fruit from Honnavar, Karnataka: banana (sukeli), pineapple, papaya and chikku. Cut by hand, with no
-          preservatives, colour or oil.
-        </p>
-        <div className="hero-actions">
-          <Link className="btn" href="/#fruits">
-            Choose your packs
-          </Link>
-          <div className="hero-links">
-            <WhatsApp className="text-link" text={MESSAGES.order}>
-              Ask us on WhatsApp
-            </WhatsApp>
-            <Link href="/#bulk" className="text-link hero-bulk">
-              Bulk orders
+      <div className="hero-inner">
+        <div className="hero-text">
+          <h1 id="hero-title">{TAGLINE}</h1>
+          <p>{INTRO}</p>
+          <div className="actions">
+            <Link className="btn" href="/#fruits">
+              Choose your packs
             </Link>
+            {quote && cheapest.length > 0 && <span className="num">From {formatRupees(Math.min(...cheapest))} a pack</span>}
           </div>
         </div>
-        <p className="marks">
-          FSSAI No. <span className="num">{FSSAI}</span>
-        </p>
+        <div className="hero-photo">
+          <Picture photo={PHOTOS["dried-chikku"]!.photos[0]} sizes="(min-width: 860px) 250px, 40vw" eager />
+          <Picture photo={PHOTOS["dried-papaya"]!.photos[0]} sizes="(min-width: 860px) 480px, 80vw" eager />
+        </div>
       </div>
     </section>
   );
 }
 
-/** "Pineapple, sugar, salt" as the live site sets it: the fruit large, the rest small. */
-function IngredientHeading({ product }: { product: Product }) {
-  const [first, ...rest] = product.ingredients.split(", ");
-  return (
-    <h3 className="ing">
-      <span className="ing-k">Ingredients:</span> <span className="ing-v">{rest.length > 0 ? `${first},` : `${first}.`}</span>{" "}
-      {rest.length > 0 && <span className="ing-plus">{rest.join(", ")}.</span>}
-    </h3>
-  );
-}
+const POINTS = [
+  ["No preservatives, colour or oil", "In any of the four fruits."],
+  ["Cut by hand in Honnavar", "In our own small unit, by our family."],
+  ["Every ingredient listed", "Where we add sugar or salt, we say so."],
+] as const;
 
 function Fruits() {
-  const { catalogue, packs, cart, addOneOfEach, cancelOneOfEach } = useShop();
-  const eachButton = useRef<HTMLButtonElement>(null);
-  // The button just used is replaced, so keep keyboard focus on its successor.
-  const swap = (change: () => void) => {
-    change();
-    requestAnimationFrame(() => eachButton.current?.focus({ preventScroll: true }));
-  };
-  const available = packs.filter((p) => p.variant.inStock);
-  const eachTotal = available.reduce((sum, p) => sum + p.variant.pricePaise, 0);
-  const hasEach = available.length > 0 && available.every((p) => (cart[p.variant.sku] ?? 0) > 0);
+  const { catalogue, packs } = useShop();
   return (
-    <section id="fruits" className="section fruits" aria-labelledby="fruits-title">
-      <div className="wrap">
-        <h2 id="fruits-title">Four fruits. Every ingredient listed.</h2>
-        <LoadState />
+    <section id="fruits" className="fruits" aria-labelledby="fruits-title">
+      <div className="wrap fruits-head">
+        <h2 id="fruits-title">Four fruits</h2>
         {catalogue && (
-          <>
-            <p className="lede fruits-note">
-              Delivery by India Post is {formatRupees(catalogue.delivery.deliveryFeePaise)}. Free when you order {catalogue.delivery.freeFromPacks}{" "}
-              packs or more.
-            </p>
-            {available.length > 1 &&
-              (hasEach ? (
-                <div className="each each-done">
-                  <p role="status">One of each is in your order</p>
-                  <button ref={eachButton} type="button" className="btn btn-small" aria-label="Cancel one of each" onClick={() => swap(cancelOneOfEach)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button ref={eachButton} type="button" className="btn each" onClick={() => swap(addOneOfEach)}>
-                  {`Add one of each: ${formatRupees(eachTotal)}${available.length >= catalogue.delivery.freeFromPacks ? ", free delivery" : ""}`}
-                </button>
-              ))}
-          </>
+          <p>
+            Delivery by India Post is {formatRupees(catalogue.delivery.deliveryFeePaise)}. Free when you order {catalogue.delivery.freeFromPacks} packs or more.
+          </p>
         )}
+        <LoadState />
+      </div>
+      <div className="tray">
         {packs.map(({ product, variant }) => (
-          <article key={variant.sku} className={`fruit ${fruitColour(product.slug)}`} aria-label={product.name}>
-            <Link
-              className={`fruit-photo window${isPackPhoto(product.slug) ? " fruit-pack" : ""}`}
-              href={`/fruit/${product.slug}`}
-              aria-label={`${product.name}: photos and details`}
-            >
-              <FruitPhoto slug={product.slug} sizes="(min-width: 860px) 52vw, 100vw" />
-              <VegMark />
+          <article key={variant.sku} className={`tile ${fruitColour(product.slug)}`} aria-label={product.name}>
+            <Link className="tile-photo" href={`/fruit/${product.slug}`} tabIndex={-1} aria-hidden="true">
+              <FruitPhoto slug={product.slug} sizes="(min-width: 860px) 24vw, 46vw" decorative />
             </Link>
-            <div className="fruit-label">
-              <IngredientHeading product={product} />
-              <p className="fruit-desc">{product.shortDescription}</p>
-              <div className="fruit-buy">
-                <PackFacts product={product} variant={variant} />
-                <Quantity product={product} variant={variant} />
-                <Link className="text-link" href={`/fruit/${product.slug}`}>
-                  More about {product.shortName.toLowerCase()}
-                </Link>
-              </div>
-            </div>
+            <h3>
+              <Link href={`/fruit/${product.slug}`}>
+                {product.name}
+              </Link>
+            </h3>
+            <KannadaName slug={product.slug} />
+            <p className="tile-price num">
+              <strong>{formatRupees(variant.pricePaise)}</strong> {variant.packLabel}
+            </p>
+            <p>
+              <SugarNote product={product} />
+            </p>
+            <Quantity product={product} variant={variant} />
           </article>
         ))}
       </div>
@@ -198,64 +78,16 @@ function Fruits() {
   );
 }
 
-function OrderSection() {
-  const { quote } = useShop();
-  const has = quote !== null && quote.packs > 0;
-  return (
-    <section id="order" className="close" aria-labelledby="order-title">
-      <div className="wrap">
-        <h2 id="order-title">{has ? "Your order." : "Order here, or by message."}</h2>
-        {has ? (
-          <div className="close-order">
-            <OrderLines lines={quote.lines} />
-            <Totals quote={quote} />
-            {quote.nudge && <p className="nudge">{quote.nudge}</p>}
-            <div className="close-actions">
-              <Link className="btn btn-invert" href="/checkout">
-                Checkout
-              </Link>
-              <Link className="text-link" href="/cart">
-                Change packs
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <>
-            <p>Add packs above and your order appears here. Or message us what you want. We reply on WhatsApp, take payment by UPI and send it by India Post.</p>
-            <div className="close-actions">
-              <WhatsApp className="btn btn-invert" text={MESSAGES.order}>
-                Message us on WhatsApp
-              </WhatsApp>
-              <a className="text-link" href={`tel:+${WHATSAPP}`}>
-                Call <span className="num">{PHONE_DISPLAY}</span>
-              </a>
-            </div>
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
-
-const STEPS = [
-  ["made-ripe", "Bought ripe", "We buy the fruit ripe, from growers we know personally.", "A bunch of ripe bananas on a steel table, a gloved hand holding one hand of bananas"],
-  ["made-cut", "Cut by hand", "Every piece is sliced by hand in our own small unit in Honnavar, Karnataka.", "A gloved hand slicing a peeled banana with a knife on a steel table"],
-  ["made-trays", "Laid on trays", "The slices are laid out on trays, ready for drying.", "Banana slices laid out across a perforated steel tray"],
-  ["made-dryer", "Dried", "The trays go into an electric dehydrator in the same unit.", "A gloved hand closing the door of a steel electric dehydrator"],
-] as const;
-
-function Reel({ id, title, children, note }: { id: string; title: string; children: React.ReactNode; note: string }) {
+function Reel({ id, title, children, note }: { id: string; title: string; children: ReactNode; note: string }) {
   const [open, setOpen] = useState(false); // nothing loads from Instagram until opened
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
-        <span>{children}</span>
-      </summary>
+      <summary>{children}</summary>
       <div className="reel">
         {open && <iframe title={title} src={`https://www.instagram.com/reel/${id}/embed`} allowFullScreen />}
         <p>
           {note}{" "}
-          <a className="text-link" href={`https://www.instagram.com/reel/${id}/`} target="_blank" rel="noopener">
+          <a href={`https://www.instagram.com/reel/${id}/`} target="_blank" rel="noopener">
             Open in Instagram
           </a>
         </p>
@@ -264,26 +96,149 @@ function Reel({ id, title, children, note }: { id: string; title: string; childr
   );
 }
 
+function Story() {
+  return (
+    <section id="made" className="story" aria-labelledby="made-title">
+      <div className="wrap">
+        <div className="story-head">
+          <h2 id="made-title">Made by our family, start to finish</h2>
+          <p>
+            We buy the fruit, cut it, dry it and pack it ourselves in Honnavar. These photos are from our film of a banana batch.{" "}
+            <Link href="/about">Read our story</Link>
+          </p>
+        </div>
+        <ol className="steps">
+          {STEPS.map(({ photo, title, text }) => (
+            <li key={title}>
+              <Picture photo={photo} sizes="(min-width: 860px) 270px, 44vw" />
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="faq">
+          <Reel id="Dev-BSYv-IG" title="Instagram reel: how we cut and dry banana" note="Filmed in our unit.">
+            Watch a batch of banana being cut and laid out, 37 seconds
+          </Reel>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Said() {
+  const reviews = useReviews();
+  return (
+    <section id="seen" className="section" aria-labelledby="seen-title">
+      <div className="wrap split">
+        <div>
+          <h2 id="seen-title">{reviews.length > 0 ? "What people say" : "Seen on Instagram"}</h2>
+          <p className="lede">
+            {reviews.length > 0 ? "Reviews come only from people whose order was delivered." : "Two creators tried the range. Both reels were made together with us."}
+          </p>
+        </div>
+        <div>
+          {reviews.length > 0 && (
+            <>
+              <ReviewList reviews={reviews.slice(0, 4)} />
+              <p className="reels-note">Two creators also tried the range. Both reels were made together with us.</p>
+            </>
+          )}
+          <div className="faq">
+            <Reel id="DgKvY_myBy8" title="Instagram reel: @kumarhegdearts" note="Made together with @kumarhegdearts.">
+              @kumarhegdearts finds us in Honnavar. Kannada with English subtitles, 1 minute
+            </Reel>
+            <Reel id="DgSgbMRTVh_" title="Instagram reel: @rashmi___bhaskar" note="Made together with @rashmi___bhaskar.">
+              @rashmi___bhaskar tastes all four fruits, 1 minute
+            </Reel>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ComingSoon() {
+  const { comingSoon } = useShop();
+  if (comingSoon.length === 0) return null;
+  return (
+    <section id="soon" className="section soon" aria-labelledby="soon-title">
+      <div className="wrap">
+        <h2 id="soon-title">Coming next</h2>
+        <p className="lede">Not for sale yet. Ask us, and we will message you when it is ready.</p>
+        <ul className="soon-list">
+          {comingSoon.map((p) => (
+            <li key={p.slug}>
+              <h3>{p.shortName}</h3>
+              <p>{p.shortDescription}</p>
+              <WhatsApp text={`Hello Shree Products, please tell me when ${p.name.toLowerCase()} is available.`}>
+                Tell me when it's ready<span className="sr">: {p.shortName}</span>
+              </WhatsApp>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function Bulk() {
+  const { packs } = useShop();
+  const [ask, setAsk] = useState({ fruit: "", quantity: "", when: "", town: "" });
+  const field = (name: "quantity" | "when" | "town", label: string, placeholder: string) => (
+    <div className="field">
+      <label htmlFor={`b-${name}`}>{label}</label>
+      <input id={`b-${name}`} value={ask[name]} placeholder={placeholder} maxLength={80} autoComplete="off" onChange={(e) => setAsk({ ...ask, [name]: e.target.value })} />
+    </div>
+  );
+  const message = ["Hello Shree Products, I would like to ask about a bulk order.", `Fruit: ${ask.fruit || "to decide"}`, `Quantity: ${ask.quantity}`, `Needed by: ${ask.when}`, `Town: ${ask.town}`].join("\n");
+  return (
+    <section id="bulk" className="section bulk" aria-labelledby="bulk-title">
+      <div className="wrap split">
+        <div>
+          <h2 id="bulk-title">Buying in bulk?</h2>
+          <p className="lede">For a shop, an event or gifts. Tell us what you need, and we will reply on WhatsApp with what we can do.</p>
+        </div>
+        <div className="bulk-form" role="group" aria-label="Bulk order details">
+          <div className="field">
+            <label htmlFor="b-fruit">Fruit</label>
+            <select id="b-fruit" value={ask.fruit} onChange={(e) => setAsk({ ...ask, fruit: e.target.value })}>
+              <option value="">Not decided yet</option>
+              {packs.map((p) => (
+                <option key={p.variant.sku}>{p.product.name}</option>
+              ))}
+              <option>A mix of fruits</option>
+            </select>
+          </div>
+          {field("quantity", "How much", "For example 5 kg or 50 packs")}
+          {field("when", "Needed by", "For example 20 January")}
+          {field("town", "Town", "Where to send it")}
+          <WhatsApp className="btn" text={message}>
+            Send on WhatsApp
+          </WhatsApp>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Questions() {
   const { catalogue, packs } = useShop();
   const prices = packs.map(({ product, variant }) => `${product.shortName} ${formatRupees(variant.pricePaise)} (${variant.packLabel})`).join(", ");
-  const list: Array<[string, string]> = [
-    ["Is anything added?", "Banana and chikku are only the fruit, with nothing added. Pineapple has added sugar and salt. Papaya has added sugar. We use no preservatives, no colour and no oil in any of them."],
-    ...(catalogue && prices
-      ? [["What does it cost?", `${prices}. Delivery is ${formatRupees(catalogue.delivery.deliveryFeePaise)}, and free when you order ${catalogue.delivery.freeFromPacks} packs or more.`] as [string, string]]
-      : []),
-    ["How long does it keep?", "Six months from the date it was made. The manufacture and expiry dates are printed on every pack. Keep the pack closed, in a cool and dry place. Once it is opened, use it within 7 days."],
-    ["How do I order?", "Choose your packs on this page, open your cart and fill in your address. You get an order number, and we reply on WhatsApp to confirm it and take payment by UPI."],
-    ["Where do you deliver?", "Anywhere in India. We send orders by India Post."],
-    ["How should I eat it?", "Straight from the pack. It is also good chopped into curd, muesli or kheer."],
-    ["Do you take bulk orders?", "Yes. Message us on WhatsApp with the fruit and the quantity you need."],
-  ];
+  const delivery = catalogue
+    ? `Delivery is ${formatRupees(catalogue.delivery.deliveryFeePaise)}, and free when you order ${catalogue.delivery.freeFromPacks} packs or more.`
+    : "";
   return (
-    <section id="questions" className="section questions" aria-labelledby="questions-title">
-      <div className="wrap questions-grid">
-        <h2 id="questions-title">Questions people ask us.</h2>
+    <section id="questions" className="section" aria-labelledby="questions-title">
+      <div className="wrap split">
+        <div>
+          <h2 id="questions-title">Questions people ask us</h2>
+          <p className="lede">
+            Something else? <WhatsApp text={MESSAGES.order}>Ask us on WhatsApp</WhatsApp>
+          </p>
+        </div>
         <div className="faq">
-          {list.map(([q, a]) => (
+          {questions(prices, delivery, catalogue?.shop.deliveryTime ?? "").map(({ q, a }) => (
             <details key={q}>
               <summary>{q}</summary>
               <p>{a}</p>
@@ -296,110 +251,31 @@ function Questions() {
 }
 
 export function Home() {
-  const { catalogue, packs, comingSoon } = useShop();
-  usePageTitle("Shree Phalamruta dried fruit, from Honnavar | Shree Products");
+  const { catalogue } = useShop();
+  usePageTitle(PAGES["/"]!.title);
+  useEffect(() => count("home"), []);
   // Section links such as /#bulk land correctly once the fruits have loaded.
   useEffect(scrollToSection, [catalogue]);
   return (
     <main id="top">
       <Hero />
+      <ul className="points wrap">
+        {POINTS.map(([title, text]) => (
+          <li key={title}>
+            <strong>{title}</strong>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ul>
       <Fruits />
-      <OrderSection />
-
-      <section id="nothing" className="section nothing" aria-labelledby="nothing-title">
-        <div className="wrap nothing-grid">
-          <div>
-            <h2 id="nothing-title">Everything that goes into each pack.</h2>
-            <p className="lede">
-              Banana and chikku are only the fruit. Pineapple is dried with sugar and salt, papaya with sugar. No preservatives, no colour and no oil
-              in any of them.
-            </p>
-          </div>
-          <dl className="contents">
-            {packs.map(({ product, variant }) => (
-              <div key={variant.sku}>
-                <dt>{product.shortName}</dt>
-                <dd>{product.ingredients}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </section>
-
-      {comingSoon.length > 0 && (
-        <section id="soon" className="section soon" aria-labelledby="soon-title">
-          <div className="wrap">
-            <h2 id="soon-title">Coming next.</h2>
-            <p className="lede">Not for sale yet. Message us and we will tell you when each one is ready.</p>
-            <ul className="soon-list">
-              {comingSoon.map((p) => (
-                <li key={p.slug} className="soon-item">
-                  <h3 className="soon-name">{p.shortName}</h3>
-                  <p>{p.shortDescription}</p>
-                  <WhatsApp className="text-link" text={`Hello Shree Products, please tell me when ${p.name.toLowerCase()} is available.`}>
-                    Tell me when it's ready
-                  </WhatsApp>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
-
-      <section id="made" className="section made" aria-labelledby="made-title">
-        <div className="wrap">
-          <h2 id="made-title">Made by our family, start to finish.</h2>
-          <div className="faq reels">
-            <Reel id="Dev-BSYv-IG" title="Instagram reel: how we cut and dry banana" note="Filmed in our unit.">
-              Watch a batch of banana being cut and laid out to dry. <span className="reel-len">37 seconds</span>
-            </Reel>
-          </div>
-          <ol className="steps">
-            {STEPS.map(([file, title, body, alt]) => (
-              <li key={file}>
-                <picture>
-                  <source type="image/avif" srcSet={`${PHOTO_BASE}/${file}.avif`} />
-                  <img src={`${PHOTO_BASE}/${file}.jpg`} alt={alt} width={500} height={500} loading="lazy" />
-                </picture>
-                <h3>{title}</h3>
-                <p>{body}</p>
-              </li>
-            ))}
-          </ol>
-          <p className="steps-after">
-            Then we pack it ourselves and send it by India Post to any address in India. The photos are stills from our film of a banana batch.
-          </p>
-        </div>
-      </section>
-
-      <section id="seen" className="section seen" aria-labelledby="seen-title">
-        <div className="wrap questions-grid">
-          <div>
-            <h2 id="seen-title">Seen on Instagram.</h2>
-            <p className="lede">Two creators tried the range. Both reels were made together with us.</p>
-          </div>
-          <div className="faq reels">
-            <Reel id="DgKvY_myBy8" title="Instagram reel: @kumarhegdearts" note="Collab reel with @kumarhegdearts.">
-              <strong>@kumarhegdearts</strong> finds us in Honnavar. Kannada, with English subtitles. <span className="reel-len">1 minute</span>
-            </Reel>
-            <Reel id="DgSgbMRTVh_" title="Instagram reel: @rashmi___bhaskar" note="Collab reel with @rashmi___bhaskar.">
-              <strong>@rashmi___bhaskar</strong> tastes all four fruits. <span className="reel-len">1 minute</span>
-            </Reel>
-          </div>
-        </div>
-      </section>
-
+      <div className="wrap">
+        <DiscoveryPack />
+      </div>
+      <Story />
+      <Said />
+      <ComingSoon />
+      <Bulk />
       <Questions />
-
-      <section id="bulk" className="section bulk" aria-labelledby="bulk-title">
-        <div className="wrap">
-          <h2 id="bulk-title">Buying in bulk?</h2>
-          <p>We take bulk orders. Send us the fruit and the quantity you need, and we will reply with what we can do.</p>
-          <WhatsApp className="btn" text={MESSAGES.bulk}>
-            Ask about a bulk order
-          </WhatsApp>
-        </div>
-      </section>
     </main>
   );
 }

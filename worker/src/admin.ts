@@ -4,6 +4,7 @@
 import { canMove, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
 import { alertState } from "./alert";
+import { saveShopText, shopSettings } from "./catalogue";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
@@ -102,7 +103,7 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
   const alerts = await alertState(env);
   const [orders, total, counts] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.created_at AS createdAt,
+      `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.created_at AS createdAt, o.confirmed_at IS NOT NULL AS confirmed,
               (SELECT SUM(quantity) FROM order_items WHERE order_id = o.id) AS packs
        FROM orders o ${filter} ORDER BY o.created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
     ).bind(...binds),
@@ -112,13 +113,13 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
   const byStatus = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
   for (const row of (counts?.results ?? []) as Array<{ status: OrderStatus; n: number }>) byStatus[row.status] = row.n;
   const matching = (total?.results[0] as { n: number } | undefined)?.n ?? 0;
-  return json({ orders: orders?.results ?? [], counts: byStatus, page, pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)), matching, alerts });
+  return json({ orders: ((orders?.results ?? []) as Array<{ confirmed: number }>).map((o) => ({ ...o, confirmed: o.confirmed === 1 })), counts: byStatus, page, pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)), matching, alerts });
 }
 
 const ORDER_SQL = `SELECT id, code, status, customer_name AS name, phone, address_line1 AS addressLine1, address_line2 AS addressLine2,
   city, state, pincode, subtotal_paise AS subtotalPaise, delivery_paise AS deliveryPaise, total_paise AS totalPaise,
   payment_reference AS paymentReference, tracking_number AS trackingNumber, admin_note AS adminNote, source_ref AS source,
-  created_at AS createdAt FROM orders WHERE code = ?1`;
+  confirmed_at AS confirmedAt, details_removed_at AS detailsRemovedAt, created_at AS createdAt FROM orders WHERE code = ?1`;
 
 type AdminOrder = { id: string; status: OrderStatus } & Record<string, unknown>;
 
@@ -173,6 +174,7 @@ export async function moveOrder(request: Request, env: Env, code: string): Promi
   const { from, to } = body;
   if (!isOrderStatus(from) || !isOrderStatus(to) || !canMove(from, to)) throw new HttpError(400, "That change is not allowed.");
   const order = await findOrder(env, code);
+  if (body.totalPaise !== undefined && body.totalPaise !== order.totalPaise) throw new HttpError(409, "The customer has just changed this order. Reload it and check the new total.");
   const details = readDetails(body, order);
   // Both statements only act while the order is still where the admin saw it.
   const [, updated] = await env.DB.batch([
@@ -184,6 +186,7 @@ export async function moveOrder(request: Request, env: Env, code: string): Promi
       `UPDATE orders SET status = ?1, updated_at = ${NOW},
          payment_reference = COALESCE(?2, payment_reference), tracking_number = COALESCE(?3, tracking_number),
          admin_note = COALESCE(?6, admin_note),
+         confirmed_at = CASE WHEN ?1 IN ('paid', 'processing', 'shipped') THEN COALESCE(confirmed_at, ${NOW}) ELSE confirmed_at END,
          shipped_at = CASE WHEN ?1 = 'shipped' AND ?5 != 'delivered' THEN ${NOW} ELSE shipped_at END,
          delivered_at = CASE WHEN ?1 = 'delivered' THEN ${NOW} WHEN ?1 = 'shipped' THEN NULL ELSE delivered_at END
        WHERE id = ?4 AND status = ?5`,
@@ -209,6 +212,84 @@ export async function editOrder(request: Request, env: Env, code: string): Promi
     ]);
   }
   return getOrder(request, env, code);
+}
+
+/** Accepts a new order. From here on the customer can no longer change or cancel it online. */
+export async function confirmOrder(request: Request, env: Env, code: string): Promise<Response> {
+  const { totalPaise } = await readJson(request);
+  const order = await findOrder(env, code);
+  if (totalPaise !== order.totalPaise) throw new HttpError(409, "The customer has just changed this order. Reload it and check the new total.");
+  const [, updated] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+       SELECT ?1, id, status, status, 'Order confirmed', 'admin' FROM orders WHERE id = ?2 AND status = 'pending' AND confirmed_at IS NULL AND total_paise = ?3`,
+    ).bind(crypto.randomUUID(), order.id, totalPaise),
+    env.DB.prepare(`UPDATE orders SET confirmed_at = ${NOW}, updated_at = ${NOW} WHERE id = ?1 AND status = 'pending' AND confirmed_at IS NULL AND total_paise = ?2`).bind(order.id, totalPaise),
+  ]);
+  if (updated?.meta.changes !== 1) throw new HttpError(409, "This order was changed somewhere else. Reload it and try again.");
+  return getOrder(request, env, code);
+}
+
+/** Removes who the customer is and where they live. What was sold, and for how much, stays for the accounts. */
+export async function removeDetails(request: Request, env: Env, code: string): Promise<Response> {
+  const order = await findOrder(env, code);
+  const [updated] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE orders SET customer_name = 'Removed', phone = '', email = NULL, address_line1 = '', address_line2 = '', city = '', state = '', pincode = '000000',
+         admin_note = '', client_key = NULL, details_removed_at = ${NOW}, updated_at = ${NOW}
+       WHERE id = ?1 AND status IN ('delivered', 'cancelled', 'refunded') AND details_removed_at IS NULL`,
+    ).bind(order.id),
+    env.DB.prepare(
+      `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+       SELECT ?1, id, status, status, 'Customer details removed', 'admin' FROM orders WHERE id = ?2 AND details_removed_at IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM order_status_history WHERE order_id = ?2 AND note = 'Customer details removed')`,
+    ).bind(crypto.randomUUID(), order.id),
+  ]);
+  if (updated?.meta.changes !== 1) throw new HttpError(409, "Details can be removed once an order is delivered, cancelled or refunded.");
+  return getOrder(request, env, code);
+}
+
+export async function listAllReviews(_request: Request, env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at, r.status, o.code
+     FROM reviews r JOIN products p ON p.id = r.product_id JOIN orders o ON o.id = r.order_id ORDER BY r.status = 'pending' DESC, r.created_at DESC LIMIT 200`,
+  ).all();
+  return json({ reviews: results });
+}
+
+/** Approving shows a review; its words and stars can never be edited here. */
+export async function moderateReview(request: Request, env: Env, id: string): Promise<Response> {
+  const body = await readJson(request);
+  if (body.status !== undefined && body.status !== "approved" && body.status !== "rejected") throw new HttpError(400, "Choose show or hide.");
+  const done = await env.DB.prepare(`UPDATE reviews SET status = COALESCE(?1, status), admin_reply = CASE WHEN ?2 IS NULL THEN admin_reply ELSE NULLIF(?2, '') END, moderated_at = ${NOW} WHERE id = ?3`)
+    .bind(body.status ?? null, text(body.reply, 500) ?? null, id)
+    .run();
+  if (done.meta.changes !== 1) throw new HttpError(404, "No such review.");
+  return listAllReviews(request, env);
+}
+
+export async function getShopText(_request: Request, env: Env): Promise<Response> {
+  return json((await shopSettings(env.DB)).shop);
+}
+
+export async function editShopText(request: Request, env: Env): Promise<Response> {
+  await saveShopText(env, await readJson(request));
+  return getShopText(request, env);
+}
+
+/** Totals for the last 30 days: visits come from the counts, orders from the orders themselves. */
+export async function getNumbers(_request: Request, env: Env): Promise<Response> {
+  const since = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
+  const [counts, orders] = await env.DB.batch([
+    env.DB.prepare("SELECT event, SUM(hits) AS n FROM daily_counts WHERE day >= ?1 GROUP BY event").bind(since),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS placed, COALESCE(SUM(status IN ('paid', 'processing', 'shipped', 'delivered')), 0) AS paid,
+              COALESCE(SUM(CASE WHEN status IN ('paid', 'processing', 'shipped', 'delivered') THEN total_paise END), 0) AS takingsPaise
+       FROM orders WHERE created_at >= ?1`,
+    ).bind(since),
+  ]);
+  const events = Object.fromEntries(((counts?.results ?? []) as Array<{ event: string; n: number }>).map((r) => [r.event, r.n]));
+  return json({ since, events, orders: orders?.results[0] });
 }
 
 /** Quotes a CSV cell and stops spreadsheets running it as a formula. */

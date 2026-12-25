@@ -1,15 +1,20 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { test as base } from "@playwright/test";
 
 export const ADMIN_PASSWORD = "local-test-password"; // local test server only
 
-/** The photos live on another site; tests use a plain stand-in. */
-export const stubPhotos = (page: Page) =>
-  page.route("https://shree-products.com/images/**", (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1066"><rect width="1600" height="1066" fill="#d9b36a"/></svg>',
-    }),
-  );
+/**
+ * Each test is its own visitor, so limits per visitor do not leak between
+ * tests. Only the local test server believes this header: in production
+ * Cloudflare sets it itself.
+ */
+export const test = base.extend({
+  extraHTTPHeaders: async ({}, use) => {
+    const n = () => 1 + Math.floor(Math.random() * 250);
+    await use({ "cf-connecting-ip": `10.${n()}.${n()}.${n()}` });
+  },
+});
+export { expect } from "@playwright/test";
 
 export const customer = {
   name: "Test Customer",
@@ -31,3 +36,17 @@ export const order = (request: APIRequestContext, over: Record<string, unknown> 
       ...over,
     },
   });
+
+/** Signs in as the owner and returns the header that proves it. */
+export async function signIn(request: APIRequestContext): Promise<{ cookie: string }> {
+  const login = await request.post("/api/admin/login", { data: { password: ADMIN_PASSWORD } });
+  return { cookie: login.headers()["set-cookie"]!.split(";")[0]! };
+}
+
+export async function fillCheckout(page: Page, name: string, phone: string, address = "1 Test Road"): Promise<void> {
+  await page.getByLabel("Full name").fill(name);
+  await page.getByLabel("Mobile number").fill(phone);
+  await page.getByLabel("PIN code").fill("581334");
+  await page.getByLabel("House, street").fill(address);
+  await page.getByLabel("Town or city").fill("Honnavar");
+}

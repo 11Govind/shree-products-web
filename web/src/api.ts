@@ -1,5 +1,5 @@
 import type { DeliverySettings } from "../../shared/pricing";
-import type { Customer, CustomerField, OrderStatus, Receipt } from "../../shared/orders";
+import type { Customer, CustomerField, Receipt, Review, ShopText, TrackStep } from "../../shared/orders";
 
 export interface Variant {
   sku: string;
@@ -25,6 +25,7 @@ export interface Product {
 export interface Catalogue {
   products: Product[];
   delivery: DeliverySettings;
+  shop: ShopText;
 }
 
 export class ApiError extends Error {
@@ -97,10 +98,26 @@ export const placeOrder = (body: PlaceOrder): Promise<{ order: Receipt }> => api
 
 export interface Tracking {
   order: Receipt;
+  confirmed: boolean;
+  canCancel: boolean;
   city: string;
   pincode: string;
   trackingNumber: string | null;
   closedAt: string | null;
-  steps: Array<{ status: OrderStatus; done: boolean; at: string | null }>;
+  steps: Array<{ step: TrackStep; done: boolean; at: string | null }>;
+  /** Fruits in a delivered order, for reviews. */
+  reviewable: Array<{ slug: string; name: string; reviewed: boolean }>;
 }
 export const trackOrder = (code: string, phone: string): Promise<Tracking> => api("/api/orders/track", { method: "POST", body: { code, phone } });
+export const cancelOrder = (code: string, phone: string): Promise<Tracking> => api("/api/orders/cancel", { method: "POST", body: { code, phone } });
+
+export interface NewReview {
+  code: string;
+  phone: string;
+  slug: string;
+  rating: number;
+  text: string;
+  firstName: string;
+}
+export const sendReview = (body: NewReview): Promise<Tracking> => api("/api/reviews", { method: "POST", body });
+export const fetchReviews = (signal?: AbortSignal): Promise<{ reviews: Review[] }> => api("/api/reviews", { signal });

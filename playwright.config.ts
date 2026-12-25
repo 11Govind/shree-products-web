@@ -23,7 +23,7 @@ export default defineConfig({
   },
   projects: [
     { name: "api", testMatch: /api\.spec\.ts/ },
-    { name: "orders-api", testMatch: /orders\.spec\.ts/, dependencies: ["mobile-390"] },
+    { name: "orders-api", testMatch: /(orders|features)\.spec\.ts/, dependencies: ["mobile-390"] },
     { name: "mobile-390", testMatch: /(shop|admin)\.spec\.ts/, use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, channel } },
     { name: "layout", testMatch: /layout\.spec\.ts/ },
   ],
