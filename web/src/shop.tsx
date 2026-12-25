@@ -1,0 +1,95 @@
+// Products and cart, shared by every shop page.
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { MAX_QUANTITY_PER_LINE, quote, type PricedLine, type Quote } from "../../shared/pricing";
+import { ApiError, fetchCatalogue, type Catalogue, type Product, type Variant } from "./api";
+import { loadCart, saveCart, type Cart } from "./cartStorage";
+
+export interface Pack {
+  product: Product;
+  variant: Variant;
+}
+
+interface Shop {
+  catalogue: Catalogue | null;
+  error: string | null;
+  packs: Pack[];
+  comingSoon: Product[];
+  cart: Cart;
+  quote: Quote | null;
+  setQuantity: (sku: string, quantity: number) => void;
+  addOneOfEach: () => void;
+  emptyCart: () => void;
+  reload: () => Promise<void>;
+}
+
+const ShopContext = createContext<Shop | null>(null);
+
+export function useShop(): Shop {
+  const shop = useContext(ShopContext);
+  if (!shop) throw new Error("useShop outside ShopProvider");
+  return shop;
+}
+
+export function ShopProvider({ children }: { children: ReactNode }) {
+  const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cart, setCart] = useState<Cart>(loadCart);
+
+  useEffect(() => saveCart(cart), [cart]);
+
+  const load = useCallback(async (signal?: AbortSignal, fresh = false) => {
+    try {
+      setCatalogue(await fetchCatalogue(signal, fresh));
+      setError(null);
+    } catch (e) {
+      if (!signal?.aborted) setError(e instanceof ApiError && e.status === 0 ? e.message : "Could not load the fruits. Please try again.");
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+
+  const packs = useMemo(
+    () => (catalogue?.products ?? []).filter((p) => p.status === "active").flatMap((product) => product.variants.map((variant) => ({ product, variant }))),
+    [catalogue],
+  );
+  const comingSoon = useMemo(() => (catalogue?.products ?? []).filter((p) => p.status === "coming_soon"), [catalogue]);
+
+  const priced = useMemo(() => {
+    if (!catalogue) return null;
+    const available = packs.filter((p) => p.variant.inStock);
+    const lines: PricedLine[] = available.map(({ product, variant }) => ({
+      sku: variant.sku,
+      name: product.name,
+      packLabel: variant.packLabel,
+      unitPricePaise: variant.pricePaise,
+      quantity: cart[variant.sku] ?? 0,
+    }));
+    const cheapest = available.length > 0 ? Math.min(...available.map((p) => p.variant.pricePaise)) : null;
+    return quote(lines, cheapest, catalogue.delivery);
+  }, [catalogue, packs, cart]);
+
+  const setQuantity = useCallback((sku: string, quantity: number) => {
+    setCart((c) => ({ ...c, [sku]: Math.max(0, Math.min(MAX_QUANTITY_PER_LINE, quantity)) }));
+  }, []);
+  const addOneOfEach = useCallback(() => {
+    setCart((c) => {
+      const next = { ...c };
+      for (const { variant } of packs) if (variant.inStock) next[variant.sku] = Math.max(1, next[variant.sku] ?? 0);
+      return next;
+    });
+  }, [packs]);
+  const emptyCart = useCallback(() => setCart({}), []);
+  const reload = useCallback(() => load(undefined, true), [load]);
+
+  const value = useMemo(
+    () => ({ catalogue, error, packs, comingSoon, cart, quote: priced, setQuantity, addOneOfEach, emptyCart, reload }),
+    [catalogue, error, packs, comingSoon, cart, priced, setQuantity, addOneOfEach, emptyCart, reload],
+  );
+  return <ShopContext value={value}>{children}</ShopContext>;
+}
+
+export const packCount = (n: number): string => `${n} ${n === 1 ? "pack" : "packs"}`;

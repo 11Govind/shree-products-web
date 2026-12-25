@@ -23,11 +23,12 @@ export default defineConfig({
   },
   projects: [
     { name: "api", testMatch: /api\.spec\.ts/ },
-    { name: "mobile-390", testMatch: /shop\.spec\.ts/, use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, channel } },
+    { name: "orders-api", testMatch: /orders\.spec\.ts/, dependencies: ["mobile-390"] },
+    { name: "mobile-390", testMatch: /(shop|admin)\.spec\.ts/, use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, channel } },
     { name: "layout", testMatch: /layout\.spec\.ts/ },
   ],
   webServer: {
-    command: `npm run db:reset:local && npm run build && npx wrangler dev --port ${PORT}`,
+    command: `npm run db:reset:local && npm run build && npx wrangler dev --port ${PORT} --var ADMIN_PASSWORD:local-test-password`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 180_000,

@@ -1,0 +1,129 @@
+// Products and prices from D1. The only place prices are read for orders.
+
+import { DEFAULT_DELIVERY, quote, type DeliverySettings, type PricedLine, type Quote } from "../../shared/pricing";
+import { HttpError, json, readJson, type Env } from "./http";
+import { parseQuoteRequest } from "./validate";
+
+interface CatalogueRow {
+  product_id: string;
+  slug: string;
+  name: string;
+  short_name: string;
+  short_description: string;
+  ingredients: string;
+  how_to_enjoy: string;
+  storage_note: string;
+  nothing_added: number;
+  status: "active" | "coming_soon";
+  sort_order: number;
+  variant_id: string | null;
+  sku: string | null;
+  pack_label: string | null;
+  weight_g: number | null;
+  price_paise: number | null;
+  in_stock: number | null;
+}
+
+async function deliverySettings(db: D1Database): Promise<DeliverySettings> {
+  const { results } = await db
+    .prepare("SELECT key, value FROM settings WHERE key IN ('delivery_fee_paise', 'free_delivery_from_packs')")
+    .all<{ key: string; value: string }>();
+  const map = new Map(results.map((r) => [r.key, Number(r.value)]));
+  return {
+    deliveryFeePaise: map.get("delivery_fee_paise") ?? DEFAULT_DELIVERY.deliveryFeePaise,
+    freeFromPacks: map.get("free_delivery_from_packs") ?? DEFAULT_DELIVERY.freeFromPacks,
+  };
+}
+
+// A pack is in stock when it is active and either stock is not tracked
+// (today's behaviour) or there is unreserved stock left.
+const CATALOGUE_SQL = `
+  SELECT p.id AS product_id, p.slug, p.name, p.short_name, p.short_description, p.ingredients, p.how_to_enjoy, p.storage_note,
+         p.nothing_added, p.status, p.sort_order,
+         v.id AS variant_id, v.sku, v.pack_label, v.weight_g, v.price_paise,
+         CASE WHEN v.id IS NULL THEN NULL
+              WHEN v.active = 1 AND (i.track_stock = 0 OR i.on_hand - i.reserved > 0) THEN 1
+              ELSE 0 END AS in_stock
+  FROM products p
+  LEFT JOIN variants v ON v.product_id = p.id
+  LEFT JOIN inventory i ON i.variant_id = v.id
+  WHERE p.status IN ('active', 'coming_soon')
+  ORDER BY p.sort_order, v.price_paise`;
+
+export async function listProducts(env: Env): Promise<Response> {
+  const [{ results }, delivery] = await Promise.all([
+    env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>(),
+    deliverySettings(env.DB),
+  ]);
+  const products = new Map<string, Record<string, unknown> & { variants: unknown[] }>();
+  for (const row of results) {
+    let product = products.get(row.product_id);
+    if (!product) {
+      product = {
+        slug: row.slug,
+        name: row.name,
+        shortName: row.short_name,
+        shortDescription: row.short_description,
+        ingredients: row.ingredients,
+        howToEnjoy: row.how_to_enjoy,
+        storageNote: row.storage_note,
+        nothingAdded: row.nothing_added === 1,
+        status: row.status,
+        variants: [],
+      };
+      products.set(row.product_id, product);
+    }
+    if (row.sku) {
+      product.variants.push({
+        sku: row.sku,
+        packLabel: row.pack_label,
+        weightG: row.weight_g,
+        pricePaise: row.price_paise,
+        inStock: row.in_stock === 1,
+      });
+    }
+  }
+  return json({ products: [...products.values()], delivery }, 200, { "cache-control": "public, max-age=60" });
+}
+
+export interface PricedCart {
+  quote: Quote;
+  variantIds: Map<string, string>;
+}
+
+/** Prices a cart from the database. Prices sent by the browser are never read. */
+export async function priceCart(env: Env, body: unknown): Promise<PricedCart> {
+  const parsed = parseQuoteRequest(body);
+  if (!parsed.ok) throw new HttpError(400, parsed.error);
+
+  const [{ results }, delivery] = await Promise.all([
+    env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>(),
+    deliverySettings(env.DB),
+  ]);
+  const sellable = results.filter((r) => r.status === "active" && r.sku && r.in_stock === 1);
+  const bySku = new Map(sellable.map((r) => [r.sku as string, r]));
+
+  const lines: PricedLine[] = [];
+  const variantIds = new Map<string, string>();
+  for (const { sku, quantity } of parsed.value) {
+    const row = bySku.get(sku);
+    if (!row) {
+      const name = results.find((r) => r.sku === sku)?.name;
+      throw new HttpError(name ? 409 : 400, name ? `${name} is sold out for now.` : `Not available: ${sku}`);
+    }
+    variantIds.set(sku, row.variant_id as string);
+    lines.push({
+      sku,
+      name: row.name,
+      packLabel: row.pack_label as string,
+      unitPricePaise: row.price_paise as number,
+      quantity,
+    });
+  }
+  const cheapest = sellable.length > 0 ? Math.min(...sellable.map((r) => r.price_paise as number)) : null;
+  return { quote: quote(lines, cheapest, delivery), variantIds };
+}
+
+export async function cartQuote(request: Request, env: Env): Promise<Response> {
+  return json((await priceCart(env, await readJson(request))).quote);
+}

@@ -1,0 +1,547 @@
+// The back office: orders and packs, for the owner only. Every request is
+// checked by the Worker; hiding this page is not what protects the data.
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
+import { formatRupees } from "../../../shared/pricing";
+import { api, ApiError } from "../api";
+import { BrandMark } from "../BrandMark";
+import { Link, navigate } from "../router";
+import "./admin.css";
+
+interface OrderSummary {
+  code: string;
+  status: OrderStatus;
+  name: string;
+  phone: string;
+  city: string;
+  totalPaise: number;
+  packs: number;
+  createdAt: string;
+}
+interface OrderList {
+  orders: OrderSummary[];
+  counts: Record<OrderStatus, number>;
+  page: number;
+  pages: number;
+  matching: number;
+}
+interface OrderDetail extends Omit<OrderSummary, "packs"> {
+  addressLine1: string;
+  addressLine2: string;
+  state: string;
+  pincode: string;
+  subtotalPaise: number;
+  deliveryPaise: number;
+  paymentReference: string | null;
+  trackingNumber: string | null;
+  adminNote: string;
+  source: string | null;
+  lines: OrderLine[];
+  history: Array<{ from: OrderStatus | null; to: OrderStatus; note: string; actor: string; at: string }>;
+}
+interface PackRow {
+  sku: string;
+  name: string;
+  packLabel: string;
+  pricePaise: number;
+  active: boolean;
+}
+
+const when = (at: string) =>
+  new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+const reason = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong. Please try again.");
+
+type SignedOut = (error: unknown) => boolean;
+
+export default function Admin({ path }: { path: string }) {
+  const [session, setSession] = useState<"checking" | "in" | "out">("checking");
+  const [setup, setSetup] = useState("");
+
+  useEffect(() => {
+    document.title = "Orders | Shree Products admin";
+    api("/api/admin/session").then(
+      () => setSession("in"),
+      (error: unknown) => {
+        if (error instanceof ApiError && error.status !== 401) setSetup(error.message);
+        setSession("out");
+      },
+    );
+  }, []);
+
+  const signedOut: SignedOut = useCallback((error) => {
+    const out = error instanceof ApiError && error.status === 401;
+    if (out) setSession("out");
+    return out;
+  }, []);
+
+  if (session === "checking") return <p className="ad-page">Loading…</p>;
+  if (session === "out") return <Login setup={setup} onDone={() => setSession("in")} />;
+
+  const order = /^\/admin\/orders\/([A-Z0-9-]+)$/.exec(path);
+  const leave = () => {
+    void api("/api/admin/logout", { method: "POST", body: {} }).finally(() => setSession("out"));
+  };
+  return (
+    <>
+      <header className="ad-bar">
+        <Link href="/admin" className="brand">
+          <BrandMark size={28} />
+          <span>Shree admin</span>
+        </Link>
+        <nav aria-label="Admin">
+          <Link href="/admin" aria-current={path !== "/admin/packs" ? "page" : undefined}>
+            Orders
+          </Link>
+          <Link href="/admin/packs" aria-current={path === "/admin/packs" ? "page" : undefined}>
+            Prices and stock
+          </Link>
+          <button type="button" onClick={leave}>
+            Sign out
+          </button>
+        </nav>
+      </header>
+      <main className="ad-page">
+        {order ? <Detail key={order[1]} code={order[1]!} signedOut={signedOut} /> : path === "/admin/packs" ? <Packs signedOut={signedOut} /> : <Orders signedOut={signedOut} />}
+      </main>
+    </>
+  );
+}
+
+function Login({ setup, onDone }: { setup: string; onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [problem, setProblem] = useState(setup);
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api("/api/admin/login", { method: "POST", body: { password } });
+      onDone();
+    } catch (error) {
+      setProblem(reason(error));
+      setBusy(false);
+    }
+  };
+  return (
+    <main className="ad-login">
+      <BrandMark size={44} />
+      <h1>Shree admin</h1>
+      <form onSubmit={(e) => void submit(e)}>
+        <div className="field">
+          <label htmlFor="a-pass">Password</label>
+          <input id="a-pass" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </div>
+        {problem && (
+          <p className="problem" role="alert">
+            {problem}
+          </p>
+        )}
+        <button type="submit" className="btn btn-wide" disabled={busy}>
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+function Orders({ signedOut }: { signedOut: SignedOut }) {
+  const [status, setStatus] = useState<OrderStatus | "">("");
+  const [typed, setTyped] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [list, setList] = useState<OrderList | null>(null);
+  const [problem, setProblem] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(typed);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ page: String(page), ...(status && { status }), ...(search && { q: search }) });
+    api<OrderList>(`/api/admin/orders?${query}`, { signal: controller.signal }).then(
+      (data) => {
+        setList(data);
+        setProblem("");
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted && !signedOut(error)) setProblem(reason(error));
+      },
+    );
+    return () => controller.abort();
+  }, [status, search, page, refresh, signedOut]);
+
+  const all = list ? Object.values(list.counts).reduce((a, b) => a + b, 0) : 0;
+  const tab = (value: OrderStatus | "", label: string, count: number) => (
+    <button
+      key={value}
+      type="button"
+      aria-pressed={status === value}
+      onClick={() => {
+        setStatus(value);
+        setPage(1);
+      }}
+    >
+      {label} <span className="num">{count}</span>
+    </button>
+  );
+  return (
+    <>
+      <div className="ad-head">
+        <h1>Orders</h1>
+        <div className="ad-tools">
+          <button type="button" className="ad-btn" onClick={() => setRefresh((n) => n + 1)}>
+            Refresh
+          </button>
+          <a className="ad-btn" href="/api/admin/orders.csv" download>
+            Download all (CSV)
+          </a>
+        </div>
+      </div>
+      <div className="ad-tabs" role="group" aria-label="Show orders by status">
+        {tab("", "All", all)}
+        {ORDER_STATUSES.map((s) => tab(s, STATUS_LABEL[s], list?.counts[s] ?? 0))}
+      </div>
+      <div className="field ad-search">
+        <label htmlFor="a-q" className="sr">
+          Search orders
+        </label>
+        <input id="a-q" type="search" placeholder="Search by order number, name or phone" value={typed} onChange={(e) => setTyped(e.target.value)} />
+      </div>
+      {problem && (
+        <p className="problem" role="alert">
+          {problem}
+        </p>
+      )}
+      {list && list.orders.length === 0 && <p className="ad-empty">{all === 0 ? "No orders yet. New orders from the shop appear here." : "No orders match."}</p>}
+      {list && list.orders.length > 0 && (
+        <table className="ad-table">
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Status</th>
+              <th>Customer</th>
+              <th>Packs</th>
+              <th>Total</th>
+              <th>Placed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.orders.map((o) => (
+              <tr key={o.code} onClick={() => navigate(`/admin/orders/${o.code}`)}>
+                <td>
+                  <Link className="num" href={`/admin/orders/${o.code}`} onClick={(e) => e.stopPropagation()}>
+                    {o.code}
+                  </Link>
+                </td>
+                <td>
+                  <Badge status={o.status} />
+                </td>
+                <td>
+                  {o.name}
+                  <span className="muted">{o.city}</span>
+                </td>
+                <td className="num" data-label="Packs">
+                  {o.packs}
+                </td>
+                <td className="num">{formatRupees(o.totalPaise)}</td>
+                <td className="num muted">{when(o.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {list && list.pages > 1 && (
+        <p className="ad-pager">
+          <button type="button" className="ad-btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Newer
+          </button>
+          <span className="num">
+            Page {list.page} of {list.pages}
+          </span>
+          <button type="button" className="ad-btn" disabled={page >= list.pages} onClick={() => setPage(page + 1)}>
+            Older
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+const Badge = ({ status }: { status: OrderStatus }) => <span className={`badge badge-${status}`}>{STATUS_LABEL[status]}</span>;
+
+const ACTION: Record<OrderStatus, string> = {
+  pending: "Move back to new",
+  paid: "Mark as paid",
+  processing: "Start packing",
+  shipped: "Mark as shipped",
+  delivered: "Mark as delivered",
+  cancelled: "Cancel order",
+  refunded: "Mark as refunded",
+};
+const RANK: Partial<Record<OrderStatus, number>> = { pending: 0, paid: 1, processing: 2, shipped: 3, delivered: 4 };
+
+/** A ready-written WhatsApp message for where the order is now. */
+function customerMessage(o: OrderDetail): string {
+  const hello = `Hello ${o.name.split(" ")[0]}, this is Shree Products.`;
+  const total = formatRupees(o.totalPaise);
+  const items = o.lines.map((l) => `${l.quantity} x ${l.name} (${l.packLabel})`).join(", ");
+  switch (o.status) {
+    case "pending":
+      return `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.`;
+    case "paid":
+    case "processing":
+      return `${hello} We have received ${total} for order ${o.code}. We are packing it now.`;
+    case "shipped":
+      return `${hello} Order ${o.code} has been sent by India Post.${o.trackingNumber ? ` Tracking number: ${o.trackingNumber}.` : ""}`;
+    default:
+      return `${hello} This is about order ${o.code}.`;
+  }
+}
+
+function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
+  const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [form, setForm] = useState({ paymentReference: "", trackingNumber: "", adminNote: "" });
+  const [problem, setProblem] = useState("");
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const show = useCallback((o: OrderDetail) => {
+    setOrder(o);
+    setForm({ paymentReference: o.paymentReference ?? "", trackingNumber: o.trackingNumber ?? "", adminNote: o.adminNote });
+  }, []);
+  useEffect(() => {
+    api<OrderDetail>(`/api/admin/orders/${code}`).then(show, (error: unknown) => {
+      if (!signedOut(error)) setProblem(reason(error));
+    });
+  }, [code, show, signedOut]);
+
+  const run = async (request: () => Promise<OrderDetail>, message: string) => {
+    setBusy(true);
+    setProblem("");
+    setSaved("");
+    try {
+      show(await request());
+      setSaved(message);
+    } catch (error) {
+      if (!signedOut(error)) setProblem(reason(error));
+    }
+    setBusy(false);
+  };
+
+  if (!order) return problem ? <p className="problem" role="alert">{problem}</p> : <p>Loading…</p>;
+
+  const move = (to: OrderStatus) => {
+    if ((to === "cancelled" || to === "refunded") && !window.confirm(`${ACTION[to]}: ${order.code}?`)) return;
+    void run(
+      () => api(`/api/admin/orders/${code}/status`, { method: "POST", body: { from: order.status, to, paymentReference: form.paymentReference, trackingNumber: form.trackingNumber } }),
+      `Order is now ${STATUS_LABEL[to].toLowerCase()}.`,
+    );
+  };
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void run(() => api(`/api/admin/orders/${code}`, { method: "PATCH", body: form }), "Details saved.");
+  };
+  const next = NEXT_STATUSES[order.status];
+  const isBack = (to: OrderStatus) => (RANK[to] ?? 9) < (RANK[order.status] ?? 9);
+  const input = (name: "paymentReference" | "trackingNumber", label: string, max: number) => (
+    <div className="field">
+      <label htmlFor={`a-${name}`}>{label}</label>
+      <input id={`a-${name}`} value={form[name]} maxLength={max} autoComplete="off" onChange={(e) => setForm({ ...form, [name]: e.target.value })} />
+    </div>
+  );
+
+  return (
+    <>
+      <p className="crumb">
+        <Link href="/admin">← All orders</Link>
+      </p>
+      <div className="ad-head">
+        <h1 className="num">{order.code}</h1>
+        <Badge status={order.status} />
+        <span className="muted num">Placed {when(order.createdAt)}</span>
+      </div>
+      <div className="ad-cols">
+        <div className="ad-col">
+          <section className="ad-card">
+            <h2>Items</h2>
+            <ul className="summary-lines">
+              {order.lines.map((l) => (
+                <li key={l.sku}>
+                  <span>
+                    {l.quantity} × {l.name}, {l.packLabel}
+                  </span>
+                  <span className="num">{formatRupees(l.unitPricePaise * l.quantity)}</span>
+                </li>
+              ))}
+              <li>
+                <span>Delivery</span>
+                <span className="num">{order.deliveryPaise > 0 ? formatRupees(order.deliveryPaise) : "Free"}</span>
+              </li>
+              <li className="strong">
+                <span>Total</span>
+                <span className="num">{formatRupees(order.totalPaise)}</span>
+              </li>
+            </ul>
+          </section>
+          <section className="ad-card">
+            <h2>Customer</h2>
+            <address>
+              <strong>{order.name}</strong>
+              <br />
+              {order.addressLine1}
+              {order.addressLine2 && (
+                <>
+                  <br />
+                  {order.addressLine2}
+                </>
+              )}
+              <br />
+              {order.city}, {order.state} <span className="num">{order.pincode}</span>
+              <br />
+              <a className="num" href={`tel:+91${order.phone}`}>
+                +91 {order.phone}
+              </a>
+            </address>
+            {order.source && <p className="muted">Came from: {order.source}</p>}
+            <a className="btn btn-small" href={waLink(`91${order.phone}`, customerMessage(order))} target="_blank" rel="noopener">
+              Message on WhatsApp
+            </a>
+          </section>
+          <section className="ad-card">
+            <h2>History</h2>
+            <ol className="ad-history">
+              {order.history.map((h, i) => (
+                <li key={i}>
+                  <strong>{h.from === null ? "Order placed" : `${STATUS_LABEL[h.from]} → ${STATUS_LABEL[h.to]}`}</strong>
+                  <span className="muted num">
+                    {when(h.at)}, by {h.actor}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+        <section className="ad-card ad-manage">
+          <h2>Manage</h2>
+          <form onSubmit={save} className="fields">
+            {input("paymentReference", "UPI payment reference", 60)}
+            {input("trackingNumber", "India Post tracking number", 40)}
+            <div className="field">
+              <label htmlFor="a-note">Private note</label>
+              <textarea id="a-note" rows={3} maxLength={1000} value={form.adminNote} onChange={(e) => setForm({ ...form, adminNote: e.target.value })} />
+            </div>
+            <button type="submit" className="ad-btn" disabled={busy}>
+              Save details
+            </button>
+          </form>
+          <div className="ad-actions">
+            {next.map((to, i) => (
+              <button key={to} type="button" disabled={busy} className={i === 0 ? "btn btn-wide" : "ad-btn"} onClick={() => move(to)}>
+                {isBack(to) ? `Undo: back to ${STATUS_LABEL[to].toLowerCase()}` : ACTION[to]}
+              </button>
+            ))}
+            {next.length === 0 && <p className="muted">This order is closed.</p>}
+          </div>
+          <p role="status" className="ad-saved">
+            {saved}
+          </p>
+          {problem && (
+            <p className="problem" role="alert">
+              {problem}
+            </p>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Packs({ signedOut }: { signedOut: SignedOut }) {
+  const [packs, setPacks] = useState<PackRow[] | null>(null);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState("");
+  const [problem, setProblem] = useState("");
+
+  const show = useCallback(({ variants }: { variants: PackRow[] }) => {
+    setPacks(variants);
+    setPrices(Object.fromEntries(variants.map((v) => [v.sku, String(v.pricePaise / 100)])));
+  }, []);
+  useEffect(() => {
+    api<{ variants: PackRow[] }>("/api/admin/variants").then(show, (error: unknown) => {
+      if (!signedOut(error)) setProblem(reason(error));
+    });
+  }, [show, signedOut]);
+
+  const change = async (pack: PackRow, body: { pricePaise?: number; active?: boolean }, done: string) => {
+    setProblem("");
+    setMessage("");
+    try {
+      show(await api(`/api/admin/variants/${pack.sku}`, { method: "PATCH", body }));
+      setMessage(done);
+    } catch (error) {
+      if (!signedOut(error)) setProblem(reason(error));
+    }
+  };
+  return (
+    <>
+      <div className="ad-head">
+        <h1>Prices and stock</h1>
+      </div>
+      <p className="muted">Changes show in the shop within about a minute. Orders already placed keep their price.</p>
+      <ul className="ad-packs">
+        {packs?.map((p) => (
+          <li key={p.sku} className="ad-card">
+            <strong>
+              {p.name}, {p.packLabel}
+            </strong>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void change(p, { pricePaise: Math.round(Number(prices[p.sku]) * 100) }, `${p.name} now costs ₹${prices[p.sku]}.`);
+              }}
+            >
+              <label htmlFor={`p-${p.sku}`}>Price ₹</label>
+              <input
+                id={`p-${p.sku}`}
+                type="number"
+                min={1}
+                max={10000}
+                step={1}
+                required
+                aria-label={`Price of ${p.name} in rupees`}
+                value={prices[p.sku] ?? ""}
+                onChange={(e) => setPrices({ ...prices, [p.sku]: e.target.value })}
+              />
+              <button type="submit" className="ad-btn" disabled={Number(prices[p.sku]) * 100 === p.pricePaise}>
+                Save price
+              </button>
+            </form>
+            <label className="ad-switch">
+              <input
+                type="checkbox"
+                checked={p.active}
+                aria-label={`${p.name} in stock`}
+                onChange={(e) => void change(p, { active: e.target.checked }, `${p.name} is ${e.target.checked ? "in stock" : "sold out"}.`)}
+              />
+              In stock
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p role="status" className="ad-saved">
+        {message}
+      </p>
+      {problem && (
+        <p className="problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </>
+  );
+}

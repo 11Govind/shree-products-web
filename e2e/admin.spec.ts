@@ -1,0 +1,42 @@
+import { expect, test } from "@playwright/test";
+import { ADMIN_PASSWORD, order, stubPhotos } from "./helpers";
+
+test("ADM-10 the owner signs in and takes an order from new to delivered", async ({ page, request }) => {
+  const { order: o } = await (await order(request)).json();
+  await stubPhotos(page);
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill("not-the-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toHaveText("That password is not right.");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await page.getByLabel("Search orders").fill(o.code);
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("link", { name: o.code }).click();
+  await expect(page.getByText("12 Test Street")).toBeVisible();
+  const wa = page.getByRole("link", { name: "Message on WhatsApp" });
+  await expect(wa).toHaveAttribute("href", /wa\.me\/919876543210/);
+
+  await page.getByLabel("UPI payment reference").fill("UTR9");
+  await page.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(page.getByRole("status")).toHaveText("Order is now paid.");
+  await page.getByRole("button", { name: "Start packing" }).click();
+  await page.getByLabel("India Post tracking number").fill("EK1IN");
+  await page.getByRole("button", { name: "Mark as shipped" }).click();
+  await page.getByRole("button", { name: "Mark as delivered" }).click();
+  await expect(page.getByRole("status")).toHaveText("Order is now delivered.");
+  await page.reload();
+  await expect(page.getByText("Shipped → Delivered")).toBeVisible();
+
+  await page.getByRole("link", { name: "Prices and stock" }).click();
+  await page.getByLabel("Price of Dried Papaya in rupees").fill("155");
+  await page.getByRole("listitem").filter({ hasText: "Dried Papaya" }).getByRole("button", { name: "Save price" }).click();
+  await expect(page.getByRole("status")).toHaveText("Dried Papaya now costs ₹155.");
+  await page.getByLabel("Price of Dried Papaya in rupees").fill("150");
+  await page.getByRole("listitem").filter({ hasText: "Dried Papaya" }).getByRole("button", { name: "Save price" }).click();
+  await expect(page.getByRole("status")).toHaveText("Dried Papaya now costs ₹150.");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Password")).toBeVisible();
+});

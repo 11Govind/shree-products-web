@@ -1,0 +1,227 @@
+// The admin back office API. One owner password (a Worker secret), a session
+// cookie the page's scripts cannot read, and an audit line for every change.
+
+import { canMove, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
+import { checkLimit, countHit, HttpError, json, readJson, sha256, type Env } from "./http";
+import { orderLines } from "./orders";
+
+const COOKIE = "__Host-shree_admin";
+const SESSION_SECONDS = 12 * 60 * 60;
+const MIN_PASSWORD = 12;
+const LOGIN_LIMIT = { name: "login", max: 10, windowSeconds: 900 };
+const PAGE_SIZE = 25;
+
+type Handler = (request: Request, env: Env, param: string) => Promise<Response>;
+
+function password(env: Env): string {
+  const value = env.ADMIN_PASSWORD ?? "";
+  if (value.length < MIN_PASSWORD) {
+    throw new HttpError(503, `The admin is not set up yet. Add an ADMIN_PASSWORD secret of ${MIN_PASSWORD} or more characters.`);
+  }
+  return value;
+}
+
+const cookie = (value: string, maxAge: number) =>
+  `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`;
+
+function tokenFrom(request: Request): string {
+  const match = new RegExp(`(?:^|;\\s*)${COOKIE}=([a-f0-9]{64})(?:;|$)`).exec(request.headers.get("cookie") ?? "");
+  return match?.[1] ?? "";
+}
+
+// The password is part of the hash, so changing it signs everyone out.
+const sessionHash = (env: Env, token: string) => sha256(`${password(env)}:${token}`);
+
+async function samePassword(given: string, expected: string): Promise<boolean> {
+  const encode = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const [a, b] = await Promise.all([encode(given), encode(expected)]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+
+export async function login(request: Request, env: Env): Promise<Response> {
+  const expected = password(env);
+  await checkLimit(request, env, LOGIN_LIMIT);
+  const body = await readJson(request);
+  const given = typeof body.password === "string" ? body.password : "";
+  if (!(await samePassword(given, expected))) {
+    await countHit(request, env, LOGIN_LIMIT);
+    throw new HttpError(401, "That password is not right.");
+  }
+  const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at < ?1").bind(now),
+    env.DB.prepare("INSERT INTO admin_sessions (token_sha256, expires_at) VALUES (?1, ?2)").bind(await sessionHash(env, token), now + SESSION_SECONDS),
+  ]);
+  return json({ ok: true }, 200, { "set-cookie": cookie(token, SESSION_SECONDS) });
+}
+
+export async function logout(request: Request, env: Env): Promise<Response> {
+  const token = tokenFrom(request);
+  if (token) await env.DB.prepare("DELETE FROM admin_sessions WHERE token_sha256 = ?1").bind(await sessionHash(env, token)).run();
+  return json({ ok: true }, 200, { "set-cookie": cookie("", 0) });
+}
+
+/** Lets a request through only with a live admin session. */
+export function guard(handler: Handler): Handler {
+  return async (request, env, param) => {
+    const token = tokenFrom(request);
+    const hash = await sessionHash(env, token);
+    const session = token
+      ? await env.DB.prepare("SELECT 1 AS ok FROM admin_sessions WHERE token_sha256 = ?1 AND expires_at > ?2")
+          .bind(hash, Math.floor(Date.now() / 1000))
+          .first()
+      : null;
+    if (!session) throw new HttpError(401, "Please sign in.");
+    return handler(request, env, param);
+  };
+}
+
+const text = (value: unknown, max: number): string | undefined =>
+  typeof value === "string" ? value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : undefined;
+
+export async function listOrders(request: Request, env: Env): Promise<Response> {
+  const params = new URL(request.url).searchParams;
+  const status = params.get("status");
+  const search = (params.get("q") ?? "").trim().slice(0, 60);
+  const page = Math.max(1, Math.trunc(Number(params.get("page") ?? "1")) || 1);
+
+  const where: string[] = [];
+  const binds: Array<string | number> = [];
+  if (isOrderStatus(status)) {
+    binds.push(status);
+    where.push(`o.status = ?${binds.length}`);
+  }
+  if (search) {
+    binds.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
+    const n = binds.length;
+    where.push(`(o.code LIKE ?${n} ESCAPE '\\' OR o.phone LIKE ?${n} ESCAPE '\\' OR o.customer_name LIKE ?${n} ESCAPE '\\')`);
+  }
+  const filter = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+
+  const [orders, total, counts] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.created_at AS createdAt,
+              (SELECT SUM(quantity) FROM order_items WHERE order_id = o.id) AS packs
+       FROM orders o ${filter} ORDER BY o.created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
+    ).bind(...binds),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM orders o ${filter}`).bind(...binds),
+    env.DB.prepare("SELECT status, COUNT(*) AS n FROM orders GROUP BY status"),
+  ]);
+  const byStatus = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
+  for (const row of (counts?.results ?? []) as Array<{ status: OrderStatus; n: number }>) byStatus[row.status] = row.n;
+  const matching = (total?.results[0] as { n: number } | undefined)?.n ?? 0;
+  return json({ orders: orders?.results ?? [], counts: byStatus, page, pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)), matching });
+}
+
+const ORDER_SQL = `SELECT id, code, status, customer_name AS name, phone, address_line1 AS addressLine1, address_line2 AS addressLine2,
+  city, state, pincode, subtotal_paise AS subtotalPaise, delivery_paise AS deliveryPaise, total_paise AS totalPaise,
+  payment_reference AS paymentReference, tracking_number AS trackingNumber, admin_note AS adminNote, source_ref AS source,
+  created_at AS createdAt FROM orders WHERE code = ?1`;
+
+type AdminOrder = { id: string; status: OrderStatus } & Record<string, unknown>;
+
+async function findOrder(env: Env, code: string): Promise<AdminOrder> {
+  const order = await env.DB.prepare(ORDER_SQL).bind(code).first<AdminOrder>();
+  if (!order) throw new HttpError(404, "No such order.");
+  return order;
+}
+
+export async function getOrder(_request: Request, env: Env, code: string): Promise<Response> {
+  const { id, ...order } = await findOrder(env, code);
+  const [lines, history] = await Promise.all([
+    orderLines(env, id),
+    env.DB.prepare(
+      'SELECT from_status AS "from", to_status AS "to", note, actor, at FROM order_status_history WHERE order_id = ?1 ORDER BY at DESC, rowid DESC',
+    )
+      .bind(id)
+      .all(),
+  ]);
+  return json({ ...order, lines, history: history.results });
+}
+
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+
+/** Moves an order to its next step, with a history line, or changes nothing. */
+export async function moveOrder(request: Request, env: Env, code: string): Promise<Response> {
+  const body = await readJson(request);
+  const { from, to } = body;
+  if (!isOrderStatus(from) || !isOrderStatus(to) || !canMove(from, to)) throw new HttpError(400, "That change is not allowed.");
+  const order = await findOrder(env, code);
+  // Both statements only act while the order is still where the admin saw it.
+  const [, updated] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+       SELECT ?1, id, status, ?2, ?3, 'admin' FROM orders WHERE id = ?4 AND status = ?5`,
+    ).bind(crypto.randomUUID(), to, text(body.note, 300) ?? "", order.id, from),
+    env.DB.prepare(
+      `UPDATE orders SET status = ?1, updated_at = ${NOW},
+         payment_reference = COALESCE(?2, payment_reference), tracking_number = COALESCE(?3, tracking_number),
+         shipped_at = CASE WHEN ?1 = 'shipped' AND ?5 != 'delivered' THEN ${NOW} ELSE shipped_at END,
+         delivered_at = CASE WHEN ?1 = 'delivered' THEN ${NOW} WHEN ?1 = 'shipped' THEN NULL ELSE delivered_at END
+       WHERE id = ?4 AND status = ?5`,
+    ).bind(to, text(body.paymentReference, 60) || null, text(body.trackingNumber, 40) || null, order.id, from),
+  ]);
+  if (updated?.meta.changes !== 1) throw new HttpError(409, "This order was changed somewhere else. Reload it and try again.");
+  return getOrder(request, env, code);
+}
+
+export async function editOrder(request: Request, env: Env, code: string): Promise<Response> {
+  const body = await readJson(request);
+  const order = await findOrder(env, code);
+  await env.DB.prepare(
+    `UPDATE orders SET payment_reference = COALESCE(?1, payment_reference), tracking_number = COALESCE(?2, tracking_number),
+       admin_note = COALESCE(?3, admin_note), updated_at = ${NOW} WHERE id = ?4`,
+  )
+    .bind(text(body.paymentReference, 60) ?? null, text(body.trackingNumber, 40) ?? null, text(body.adminNote, 1000) ?? null, order.id)
+    .run();
+  return getOrder(request, env, code);
+}
+
+/** Quotes a CSV cell and stops spreadsheets running it as a formula. */
+export function csvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export async function exportOrders(_request: Request, env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT o.code, o.created_at, o.status, o.customer_name, o.phone, o.address_line1, o.address_line2, o.city, o.state, o.pincode,
+            (SELECT group_concat(quantity || ' x ' || product_name || ' ' || pack_label, '; ') FROM order_items WHERE order_id = o.id) AS items,
+            o.subtotal_paise / 100.0 AS subtotal, o.delivery_paise / 100.0 AS delivery, o.total_paise / 100.0 AS total,
+            o.payment_reference, o.tracking_number
+     FROM orders o ORDER BY o.created_at DESC LIMIT 5000`,
+  ).all<Record<string, unknown>>();
+  const head = ["Order", "Placed (UTC)", "Status", "Name", "Phone", "Address 1", "Address 2", "City", "State", "PIN code", "Items", "Subtotal", "Delivery", "Total", "Payment reference", "Tracking number"];
+  const lines = [head.map(csvCell).join(","), ...results.map((row) => Object.values(row).map(csvCell).join(","))];
+  return new Response(`\ufeff${lines.join("\r\n")}\r\n`, {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="shree-orders-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+export async function listVariants(_request: Request, env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT v.sku, p.name, v.pack_label AS packLabel, v.price_paise AS pricePaise, v.active
+     FROM variants v JOIN products p ON p.id = v.product_id ORDER BY p.sort_order, v.price_paise`,
+  ).all<{ active: number }>();
+  return json({ variants: results.map((v) => ({ ...v, active: v.active === 1 })) });
+}
+
+export async function editVariant(request: Request, env: Env, sku: string): Promise<Response> {
+  const { pricePaise, active } = await readJson(request);
+  if (pricePaise !== undefined && (!Number.isInteger(pricePaise) || (pricePaise as number) < 100 || (pricePaise as number) > 1_000_000)) {
+    throw new HttpError(400, "Enter a price between ₹1 and ₹10,000.");
+  }
+  if (active !== undefined && typeof active !== "boolean") throw new HttpError(400, "Choose in stock or sold out.");
+  const done = await env.DB.prepare("UPDATE variants SET price_paise = COALESCE(?1, price_paise), active = COALESCE(?2, active) WHERE sku = ?3")
+    .bind(pricePaise ?? null, active === undefined ? null : active ? 1 : 0, sku)
+    .run();
+  if (done.meta.changes !== 1) throw new HttpError(404, "No such pack.");
+  return listVariants(request, env);
+}

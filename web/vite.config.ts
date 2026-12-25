@@ -13,6 +13,6 @@ export default defineConfig({
   },
   server: {
     // With `npm run dev:web`, API calls go to a running `wrangler dev`.
-    proxy: { "/api": "http://127.0.0.1:8787" },
+    proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: false } },
   },
 });

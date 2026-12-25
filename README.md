@@ -73,11 +73,19 @@ On the first run it creates the D1 database and loads the catalogue. Going live 
 
 Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignored.
 
+## Orders and admin
+
+- An order is saved in D1 (`orders`, `order_items`, `order_status_history`) before the customer goes to WhatsApp.
+- The back office is at `/admin`. It needs a Worker secret named `ADMIN_PASSWORD` (12 or more characters), set in
+  Cloudflare under Workers & Pages › shree-products-preview › Settings › Variables and Secrets. Without it the
+  admin stays closed. Changing it signs everyone out.
+- For local use: `npx wrangler dev --var ADMIN_PASSWORD:any-long-local-password`.
+- Ordering, tracking and wrong passwords are rate limited per visitor.
+
 ## Roadmap
 
-- **Phase 0 (this):** project structure, schema, catalogue API, server-side pricing, CI.
-- **Phase 1:** React port of the approved design: home, shop, product pages, cart.
-- **Phase 2:** admin (Cloudflare Access) for products, stock and settings.
-- **Phase 3:** checkout with manual UPI, order codes, confirmation, WhatsApp link.
-- **Phase 4:** shipping status, India Post number, tracking page.
-- **Phase 5:** verified reviews with moderation.
+- **Done:** storefront in the live site's design, cart, checkout with manual UPI, confirmation, tracking, and the
+  admin (orders, prices, in stock / sold out).
+- **Before go-live:** copy the photos into `web/public/images` and change `PHOTO_BASE` in `web/src/content.ts`
+  (the preview loads them from the live site); privacy, returns and delivery-time text; remove noindex.
+- **Later:** verified reviews, counted stock, payment gateway.
