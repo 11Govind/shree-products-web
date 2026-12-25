@@ -94,3 +94,25 @@ for (const [name, width] of [["phone", 390], ["desktop", 1280]] as const) {
     await check("/track");
   });
 }
+
+test("LAY-01 on a phone the fruits are listed one below the other", async ({ page }) => {
+  const boxes = async (width: number) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    await expect(page.getByRole("article")).toHaveCount(4);
+    return Promise.all((await page.getByRole("article").all()).map(async (a) => (await a.boundingBox())!));
+  };
+  for (const width of [320, 390, 430]) {
+    const b = await boxes(width);
+    for (let i = 0; i < 4; i++) expect(b[i]!.width).toBeGreaterThan(width - 2);
+    for (let i = 1; i < 4; i++) expect(b[i]!.y).toBeGreaterThanOrEqual(b[i - 1]!.y + b[i - 1]!.height - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+  // With something in the cart, the menu button still fits on the smallest phone.
+  await boxes(320);
+  await page.getByRole("button", { name: "Add to order: Banana" }).click();
+  const menu = (await page.getByRole("button", { name: "Menu" }).boundingBox())!;
+  expect(menu.x + menu.width).toBeLessThanOrEqual(320);
+  const wide = await boxes(1280);
+  expect(new Set(wide.map((b) => Math.round(b.y))).size).toBe(1);
+});

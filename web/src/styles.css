@@ -19,7 +19,6 @@
 html { accent-color: var(--leaf); -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
 html:has(.orderbar) { scroll-padding-bottom: 92px; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--text); font-size: 1.0625rem; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: clip; }
-::selection { background: var(--sun); color: var(--ink); }
 :focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; border-radius: 4px; }
 .bar :focus-visible, .discovery :focus-visible, .story :focus-visible, .footer :focus-visible, .orderbar :focus-visible { outline-color: var(--sun); }
 /* Headings and sections take focus only to say where the page starts. */
@@ -315,6 +314,25 @@ h2 + .lede { margin-top: 10px; }
 .boot h1 { max-width: 12ch; margin-bottom: 16px; font-size: clamp(3rem, 14vw, 4.5rem); }
 
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* On a phone: one fruit per row, the photo on the left and everything else beside it. */
+@media (width < 560px) {
+  .tray { grid-template-columns: 1fr; }
+  .tile { display: grid; grid-template-columns: 45% minmax(0, 1fr); align-content: center; column-gap: 16px; padding: 18px var(--gutter) 18px 14px; }
+  .tile-photo { grid-row: 1 / span 5; align-self: center; margin: 0; }
+  .tile > :not(.tile-photo) { grid-column: 2; }
+  .tile h3 { font-size: 1.5rem; }
+  .tile-price { margin-top: 0; padding-top: 6px; }
+}
+/* The smallest phones. */
+@media (width < 350px) {
+  :root { --gutter: 14px; }
+  .brand { gap: 7px; font-size: 1.0625rem; }
+  .brand-mark { width: 36px; height: 36px; }
+  .bar .btn { padding-inline: 14px; }
+  .tile { grid-template-columns: 40% minmax(0, 1fr); column-gap: 10px; }
+  .tile h3 { font-size: 1.3125rem; }
+  .qty-btn { width: 44px; }
+}
 @media (width >= 560px) { .field-pair, .bulk-form { grid-template-columns: 1fr 1fr; } .bulk-form .btn { grid-column: 1 / -1; justify-self: start; } }
 @media (width >= 700px) {
   .points { grid-template-columns: repeat(3, 1fr); gap: 32px; padding-block: 38px; }
