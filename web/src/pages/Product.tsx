@@ -8,7 +8,7 @@ import { NotFound } from "./NotFound";
 export function ProductPage({ slug }: { slug: string }) {
   const { catalogue, packs } = useShop();
   const pack = packs.find((p) => p.product.slug === slug);
-  usePageTitle(pack ? `${pack.product.name}, ${pack.variant.packLabel} | Shree Phalamrtha` : "Dried fruit | Shree Phalamrtha");
+  usePageTitle(pack ? `${pack.product.name}, ${pack.variant.packLabel} | Shree Phalamruta` : "Dried fruit | Shree Phalamruta");
   if (!catalogue) {
     return (
       <main className="page wrap">

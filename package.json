@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Online store for Shree Phalamrtha dried fruit, Honnavar. React frontend, Cloudflare Worker API, D1 and R2.",
+  "description": "Online store for Shree Phalamruta dried fruit, Honnavar. React frontend, Cloudflare Worker API, D1 and R2.",
   "engines": {
     "node": ">=22"
   },

@@ -1,6 +1,6 @@
 # shree-products-web
 
-Online store for **Shree Phalamrtha** dried fruit, made by Shree Products in Honnavar, Karnataka.
+Online store for **Shree Phalamruta** dried fruit, made by Shree Products in Honnavar, Karnataka.
 
 This repository replaces the current one-page site at https://shree-products.com. The live site is not changed by anything here until the owner approves a cut-over.
 

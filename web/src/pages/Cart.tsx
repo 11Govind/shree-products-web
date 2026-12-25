@@ -5,7 +5,7 @@ import { packCount, useShop } from "../shop";
 
 export function CartPage() {
   const { catalogue, packs, cart, quote, setQuantity } = useShop();
-  usePageTitle("Your cart | Shree Phalamrtha");
+  usePageTitle("Your cart | Shree Phalamruta");
   if (!catalogue || !quote) {
     return (
       <main className="page wrap">

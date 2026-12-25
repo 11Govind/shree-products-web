@@ -12,7 +12,7 @@ export function ConfirmationPage({ code }: { code: string }) {
 }
 
 function ThankYou({ receipt, customer }: LastOrder) {
-  usePageTitle(`Order ${receipt.code} | Shree Phalamrtha`);
+  usePageTitle(`Order ${receipt.code} | Shree Phalamruta`);
   return (
     <main className="page wrap">
       <p className="tick" aria-hidden="true">

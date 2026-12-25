@@ -98,7 +98,7 @@ function Hero() {
           </span>
         </h1>
         <p className="hero-facts">
-          Shree Phalamrtha dried fruit from Honnavar, Karnataka: banana (sukeli), pineapple, papaya and chikku. Cut by hand, with no
+          Shree Phalamruta dried fruit from Honnavar, Karnataka: banana (sukeli), pineapple, papaya and chikku. Cut by hand, with no
           preservatives, colour or oil.
         </p>
         <div className="hero-actions">
@@ -285,7 +285,7 @@ function Questions() {
 
 export function Home() {
   const { catalogue, packs, comingSoon } = useShop();
-  usePageTitle("Shree Phalamrtha dried fruit, from Honnavar | Shree Products");
+  usePageTitle("Shree Phalamruta dried fruit, from Honnavar | Shree Products");
   // Section links such as /#bulk land correctly once the fruits have loaded.
   useEffect(scrollToSection, [catalogue]);
   return (

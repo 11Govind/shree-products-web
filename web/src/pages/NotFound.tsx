@@ -1,7 +1,7 @@
 import { Link, usePageTitle } from "../router";
 
 export function NotFound() {
-  usePageTitle("Page not found | Shree Phalamrtha");
+  usePageTitle("Page not found | Shree Phalamruta");
   return (
     <main className="page wrap narrow">
       <h1>We can't find that page.</h1>

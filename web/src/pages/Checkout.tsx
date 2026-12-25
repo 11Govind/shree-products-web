@@ -12,7 +12,7 @@ const FIELDS: CustomerField[] = ["name", "phone", "pincode", "addressLine1", "ad
 
 export function CheckoutPage() {
   const { catalogue, quote, soldOut, emptyCart, reload } = useShop();
-  usePageTitle("Checkout | Shree Phalamrtha");
+  usePageTitle("Checkout | Shree Phalamruta");
   const [customer, setCustomer] = useState<Customer>(loadDraft);
   const [errors, setErrors] = useState<Partial<Record<CustomerField, string>>>({});
   const [problem, setProblem] = useState("");

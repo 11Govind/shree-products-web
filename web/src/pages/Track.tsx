@@ -27,7 +27,7 @@ const NOW_TEXT: Record<OrderStatus, string> = {
 const when = (at: string) => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export function TrackPage({ code: given = "" }: { code?: string }) {
-  usePageTitle("Track your order | Shree Phalamrtha");
+  usePageTitle("Track your order | Shree Phalamruta");
   const [code, setCode] = useState(given);
   const [phone, setPhone] = useState("");
   const [found, setFound] = useState<Tracking | null>(null);

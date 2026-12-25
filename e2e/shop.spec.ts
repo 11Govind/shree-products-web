@@ -203,13 +203,13 @@ test("UI-22 a lost reply, then leaving checkout and correcting the address, stil
 test("UI-23 every page has its own title, and focus starts at its heading", async ({ page }) => {
   await page.getByRole("link", { name: "More about papaya" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveTitle("Dried Papaya, 100 g | Shree Phalamrtha");
+  await expect(page).toHaveTitle("Dried Papaya, 100 g | Shree Phalamruta");
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await page.goBack();
-  await expect(page).toHaveTitle("Shree Phalamrtha dried fruit, from Honnavar | Shree Products");
+  await expect(page).toHaveTitle("Shree Phalamruta dried fruit, from Honnavar | Shree Products");
   for (const [path, title] of [["/cart", "Your cart"], ["/checkout", "Checkout"], ["/track", "Track your order"], ["/nope", "Page not found"]] as const) {
     await page.goto(path);
-    await expect(page).toHaveTitle(`${title} | Shree Phalamrtha`);
+    await expect(page).toHaveTitle(`${title} | Shree Phalamruta`);
   }
 });
 
