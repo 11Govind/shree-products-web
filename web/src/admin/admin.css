@@ -36,6 +36,8 @@
 .ad-pager { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 20px; }
 .ad-cols, .ad-col { display: grid; gap: 16px; align-content: start; }
 .ad-card { padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.ad-col > *, .ad-cols > * { min-width: 0; }
+.ad-card, .ad-table td:nth-child(3) { overflow-wrap: anywhere; }
 .ad-card address { margin-bottom: 14px; font-style: normal; }
 .ad-card address a { display: inline-block; padding-block: 6px; color: inherit; font-weight: 600; }
 .ad-card .btn { margin-top: 4px; }

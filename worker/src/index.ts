@@ -12,7 +12,7 @@ import { renderPage, robots, sitemap } from "./page";
 // Pages are sent by this Worker. web/public/_headers covers the static files.
 const PAGE_HEADERS: Record<string, string> = {
   "content-security-policy":
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://www.instagram.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://www.instagram.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
   "strict-transport-security": "max-age=31536000; includeSubDomains",
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
@@ -20,9 +20,11 @@ const PAGE_HEADERS: Record<string, string> = {
   "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 };
 
-function withPageHeaders(response: Response): Response {
+function withPageHeaders(response: Response, url: URL): Response {
   const out = new Response(response.body, response);
   for (const [k, v] of Object.entries(PAGE_HEADERS)) out.headers.set(k, v);
+  // Not on a local http:// test server, where Safari would then load nothing.
+  if (url.protocol === "https:") out.headers.append("content-security-policy", "upgrade-insecure-requests");
   return out;
 }
 
@@ -59,6 +61,9 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
 // An address with an extension, such as /favicon.svg, is a file, not a page.
 const LOOKS_LIKE_FILE = /\/[^/]+\.[A-Za-z0-9]{1,8}$/;
 
+/** Phones like to start with a capital letter: "/Admin" is /admin. Order numbers are capitals. */
+const tidyPath = (path: string): string => path.toLowerCase().replace(/^(\/order\/|\/admin\/orders\/)([a-z0-9-]+)/, (_, start: string, code: string) => start + code.toUpperCase());
+
 async function handlePage(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" } });
@@ -70,6 +75,8 @@ async function handlePage(request: Request, env: Env, url: URL): Promise<Respons
     const file = await env.ASSETS.fetch(request);
     return file.status === 404 ? new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;
   }
+  const path = tidyPath(url.pathname);
+  if (path !== url.pathname) return Response.redirect(new URL(path + url.search, url.origin).href, 301);
   return renderPage(request, env, url);
 }
 
@@ -97,7 +104,7 @@ export default {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) {
       try {
-        return withPageHeaders(await handlePage(request, env, url));
+        return withPageHeaders(await handlePage(request, env, url), url);
       } catch (error) {
         console.error("page_failed", url.pathname, String(error));
         return new Response("Please try again in a minute.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60" } });

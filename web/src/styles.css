@@ -64,7 +64,7 @@ h2 + .lede { margin-top: 10px; }
 /* Header */
 .announce { padding: 7px var(--gutter) 5px; background: var(--sun); color: var(--leaf); font-size: .9375rem; font-weight: 600; line-height: 1.3; text-align: center; }
 .bar { position: sticky; top: 0; z-index: 10; background: var(--leaf); color: #fff; }
-.bar-inner { display: flex; align-items: center; gap: 10px; max-width: 1200px; min-height: 64px; margin-inline: auto; padding-inline: var(--gutter); }
+.bar-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1200px; min-height: 64px; margin-inline: auto; padding-inline: var(--gutter); }
 .brand { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; font-family: var(--display); font-size: 1.25rem; font-weight: 700; line-height: 1; text-decoration: none; }
 .brand-mark { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #fff; }
 .bar-links { display: none; gap: 26px; margin-right: 14px; font-weight: 500; }
@@ -213,12 +213,14 @@ h2 + .lede { margin-top: 10px; }
 /* Cart, checkout, thank you, tracking */
 .two { display: grid; gap: 32px; }
 .two > * { align-self: start; min-width: 0; }
+/* A very long name or address wraps instead of widening the page. */
+.page h1, .panel, .reviews { overflow-wrap: anywhere; }
 .panel { display: grid; gap: 16px; padding: 24px 20px; border-radius: 28px; background: var(--mist); }
 .panel h2 { font-size: 1.875rem; }
 .panel .text-link { justify-self: start; padding-block: 4px; }
 .summary-lines, .cart-lines, .suggest { padding: 0; list-style: none; }
 .summary-lines li, .totals div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1.5px solid var(--line); }
-.summary-lines .num, .totals dd { font-weight: 600; }
+.summary-lines .num, .totals dd { flex: none; font-weight: 600; }
 .summary-lines .strong { font-weight: 700; }
 .totals .totals-total { border: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
 .totals-total dd { font-weight: 800; }
@@ -317,7 +319,7 @@ h2 + .lede { margin-top: 10px; }
 /* On a phone: one fruit per row, the photo on the left and everything else beside it. */
 @media (width < 560px) {
   .tray { grid-template-columns: 1fr; }
-  .tile { display: grid; grid-template-columns: 45% minmax(0, 1fr); align-content: center; column-gap: 16px; padding: 18px var(--gutter) 18px 14px; }
+  .tile { display: grid; grid-template-columns: minmax(0, 45%) minmax(min-content, 1fr); align-content: center; column-gap: 16px; padding: 18px var(--gutter) 18px 14px; }
   .tile-photo { grid-row: 1 / span 5; align-self: center; margin: 0; }
   .tile > :not(.tile-photo) { grid-column: 2; }
   .tile h3 { font-size: 1.5rem; }
@@ -329,7 +331,7 @@ h2 + .lede { margin-top: 10px; }
   .brand { gap: 7px; font-size: 1.0625rem; }
   .brand-mark { width: 36px; height: 36px; }
   .bar .btn { padding-inline: 14px; }
-  .tile { grid-template-columns: 40% minmax(0, 1fr); column-gap: 10px; }
+  .tile { grid-template-columns: minmax(0, 40%) minmax(min-content, 1fr); column-gap: 10px; }
   .tile h3 { font-size: 1.3125rem; }
   .qty-btn { width: 44px; }
 }
@@ -375,3 +377,6 @@ h2 + .lede { margin-top: 10px; }
   .footer-copy { grid-column: 1 / -1; }
 }
 .page > .discovery:last-child { margin-bottom: 0; }
+
+/* High-contrast mode replaces our colours: keep the parts drawn with colour alone visible. */
+@media (forced-colors: active) { .qty, .sugar::before, .track li::before, .meter progress, .rate label::before { forced-color-adjust: none; } .qty { color: var(--ink); } .sugar::before, .track li::before { border-color: CanvasText; } .sugar-none::before, .track .done::before { background: CanvasText; } }

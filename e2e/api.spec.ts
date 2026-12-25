@@ -173,6 +173,15 @@ test.describe("headers and static files", () => {
     expect((await request.post("/", { data: {} })).status()).toBe(405);
   });
 
+  test("SEO-06 capital letters in an address still lead to the page", async ({ request }) => {
+    for (const [from, to] of [["/Admin", "/admin"], ["/Fruit/Dried-Papaya?ref=a", "/fruit/dried-papaya?ref=a"], ["/order/sp-1225-abcd", "/order/SP-1225-ABCD"]]) {
+      const res = await request.get(from!, { maxRedirects: 0 });
+      expect(res.status(), from).toBe(301);
+      expect(new URL(res.headers()["location"]!).pathname + new URL(res.headers()["location"]!).search).toBe(to);
+      expect((await request.get(from!)).status(), from).toBe(200);
+    }
+  });
+
   test("API-30 visits are counted by known event only", async ({ request }) => {
     expect((await request.post("/api/count", { data: { event: "home" } })).status()).toBe(200);
     expect((await request.post("/api/count", { data: { event: "<b>" } })).status()).toBe(400);

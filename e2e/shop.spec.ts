@@ -538,3 +538,19 @@ test("UI-41 a tracking page left open cannot cancel an order that is being packe
   await expect(page.getByRole("button", { name: "Mark as shipped" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
 });
+
+test("UI-42 a cart where everything sold out shows no totals", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const stock = (active: boolean) => request.patch("/api/admin/variants/chikku-50g", { headers, data: { active } });
+  await add(page, "Chikku").click();
+  await stock(false);
+  try {
+    await page.goto("/cart");
+    await expect(page.getByText("Everything in your cart is sold out for now.")).toBeVisible();
+    await expect(page.getByText("Subtotal")).toHaveCount(0);
+    await expect(page.locator("progress")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add Banana" })).toBeVisible();
+  } finally {
+    await stock(true);
+  }
+});

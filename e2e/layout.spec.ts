@@ -116,3 +116,48 @@ test("LAY-01 on a phone the fruits are listed one below the other", async ({ pag
   const wide = await boxes(1280);
   expect(new Set(wide.map((b) => Math.round(b.y))).size).toBe(1);
 });
+
+const wider = (page: import("@playwright/test").Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+test("LAY-02 text enlarged to 200% still fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/", "/fruit/dried-pineapple", "/cart", "/checkout", "/track", "/refunds", "/privacy"]) {
+    await page.goto(path);
+    await expect(page.locator("h1")).toBeVisible();
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+    expect(await wider(page), path).toBeLessThanOrEqual(0);
+    await expect(page.getByRole("button", { name: "Menu" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("LAY-03 a very long name and address do not widen any page", async ({ page, request }) => {
+  const long = { name: "W".repeat(80), phone: "9876543210", addressLine1: "x".repeat(200), addressLine2: "y".repeat(200), city: "c".repeat(80), state: "Karnataka", pincode: "581334" };
+  const { order: o } = await (await order(request, { customer: long })).json();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  await expect(page.getByRole("button", { name: "Cancel this order" })).toBeVisible();
+  expect(await wider(page), "tracking").toBeLessThanOrEqual(0);
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/admin");
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    expect(await wider(page), `orders ${width}`).toBeLessThanOrEqual(0);
+    await page.goto(`/admin/orders/${o.code}`);
+    await expect(page.locator("address")).toBeVisible();
+    expect(await wider(page), `order ${width}`).toBeLessThanOrEqual(0);
+  }
+});
+
+test("LAY-04 plus and minus stay visible in high-contrast mode", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Add to order: Banana" }).click();
+  const white = await page.locator(".qty").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(white).toBe("rgb(255, 255, 255)"); // the green signs are drawn on it
+});
