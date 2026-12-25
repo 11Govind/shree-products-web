@@ -280,10 +280,16 @@ test("UI-27 Back returns to the same place after using Choose your packs", async
   await page.goto("/track");
   await page.getByRole("link", { name: "Bulk orders" }).last().click();
   await expect(page.getByRole("heading", { name: "Buying in bulk?" })).toBeInViewport();
-  // And so does an address with a section in it, opened directly.
-  await page.goto("/cart");
-  await page.goto("/?ref=instagram#questions");
-  await expect(page.getByRole("heading", { name: "Questions people ask us" })).toBeInViewport();
+});
+
+test("UI-43 a link straight to a section opens there, every time", async ({ page }) => {
+  for (let i = 0; i < 10; i++) {
+    await page.goto("/cart");
+    await page.goto("/?ref=instagram#questions", { waitUntil: i % 2 ? "load" : "commit" });
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(400); // it must also stay there
+    await expect(page.getByRole("heading", { name: "Questions people ask us" })).toBeInViewport();
+  }
 });
 
 test("UI-28 fast clicks are all counted while a second tab is open", async ({ page, context }) => {

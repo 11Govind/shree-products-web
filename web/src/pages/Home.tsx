@@ -6,7 +6,7 @@ import { MESSAGES, PHOTOS } from "../content";
 import { count } from "../count";
 import { DiscoveryPack, FruitPhoto, fruitColour, KannadaName, LoadState, Picture, Quantity, ReviewList, Steps, SugarNote, WhatsApp } from "../parts";
 import { useReviews } from "../reviews";
-import { Link, scrollToSection, usePageTitle } from "../router";
+import { Link, useOpenedSection, usePageTitle } from "../router";
 import { useShop } from "../shop";
 
 function Hero() {
@@ -241,7 +241,7 @@ export function Home() {
   usePageTitle(PAGES["/"]!.title);
   useEffect(() => count("home"), []);
   // Section links such as /#bulk land correctly once the fruits have loaded.
-  useEffect(scrollToSection, [catalogue]);
+  useOpenedSection(catalogue !== null);
   return (
     <main id="top">
       <Hero />
