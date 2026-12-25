@@ -1,0 +1,63 @@
+import { useState } from "react";
+import { whatsappOrderText } from "../../../shared/orders";
+import { formatRupees } from "../../../shared/pricing";
+import { loadLastOrder, type LastOrder } from "../orderStorage";
+import { OrderLines, WhatsApp } from "../parts";
+import { Link, usePageTitle } from "../router";
+import { TrackPage } from "./Track";
+
+export function ConfirmationPage({ code }: { code: string }) {
+  const [last] = useState(() => loadLastOrder(code));
+  return last ? <ThankYou {...last} /> : <TrackPage code={code} />;
+}
+
+function ThankYou({ receipt, customer }: LastOrder) {
+  usePageTitle(`Order ${receipt.code} | Shree Phalamruta`);
+  return (
+    <main className="page wrap">
+      <p className="tick" aria-hidden="true">
+        ✓
+      </p>
+      <h1>Thank you, {customer.name.split(" ")[0]}.</h1>
+      <p className="lede">Your order is saved. Please send it to us on WhatsApp too, so we can confirm it quickly.</p>
+      <p className="order-code">
+        Order <strong className="num">{receipt.code}</strong>
+      </p>
+      <div className="close-actions">
+        <WhatsApp className="btn" text={whatsappOrderText(receipt, customer)}>
+          Send order on WhatsApp
+        </WhatsApp>
+        <Link className="text-link" href="/track">
+          Track this order
+        </Link>
+      </div>
+      <div className="two confirm">
+        <section>
+          <h2 className="h-small">What happens next</h2>
+          <ol className="next">
+            <li>We confirm your order on WhatsApp, and you pay by UPI.</li>
+            <li>We pack your fruit in Honnavar and send it by India Post.</li>
+            <li>You get the India Post tracking number to follow the parcel.</li>
+          </ol>
+        </section>
+        <aside className="panel" aria-label="Order details">
+          <OrderLines lines={receipt.lines}>
+            <li>
+              <span>Delivery by India Post</span>
+              <span className="num">{receipt.deliveryPaise > 0 ? formatRupees(receipt.deliveryPaise) : "Free"}</span>
+            </li>
+            <li className="strong">
+              <span>To pay by UPI</span>
+              <span className="num">{formatRupees(receipt.totalPaise)}</span>
+            </li>
+          </OrderLines>
+          <p>
+            <strong>Delivering to</strong>
+            <br />
+            {[customer.name, customer.addressLine1, customer.addressLine2, customer.city, customer.state, customer.pincode].filter(Boolean).join(", ")}
+          </p>
+        </aside>
+      </div>
+    </main>
+  );
+}

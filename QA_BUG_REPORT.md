@@ -21,8 +21,8 @@ Severity follows the brief: P0 critical, P1 high, P2 medium, P3 low.
 | QA-009 | API | P3 | API responses lack frame protection / CSP | Fixed | Passed (SEC-03) |
 | QA-010 | Web | P3 | Product lists recomputed on every render | Fixed | Unit + E2E regression passed |
 | QA-011 | Worker | P1 (found during fixing) | Worker failed to start after a fix exported a constant | Fixed before commit | Passed (all 40 E2E) |
-| QA-012 | Product presentation | P2 | Vegetarian mark from the live site missing | Open (phase 1) | Not tested |
-| QA-013 | Security | P2 | No rate limiting on API | Open (before checkout ships) | Not tested |
+| QA-012 | Product presentation | P2 | Vegetarian mark from the live site missing | Fixed | UI-01 |
+| QA-013 | Security | P2 | No rate limiting on API | Fixed for orders, tracking and admin sign-in | SEC-23 (sign-in) |
 
 No P0 defects were found in the code that exists. Most features in the QA brief are **not built yet**; they are listed as "Not implemented" in QA_TEST_RESULTS.md, not as defects.
 
@@ -98,8 +98,8 @@ No P0 defects were found in the code that exists. Most features in the QA brief 
 - **Root cause:** a Worker entry module may only export handlers.
 - **Fix:** constant no longer exported. This is why the E2E suite (real runtime) is now in CI.
 
-### QA-012 · P2 · Vegetarian mark missing (open)
+### QA-012 · P2 · Vegetarian mark missing (fixed)
 The live site shows a green vegetarian mark on the hero and fruit photos. The new app and designs do not. To be added in phase 1 with product photos.
 
-### QA-013 · P2 · No rate limiting (open)
+### QA-013 · P2 · No rate limiting (fixed for orders, tracking and admin sign-in)
 Not needed for read-only catalogue calls; required before checkout, order lookup and reviews exist (Cloudflare rate-limiting rules or a Worker rate-limit binding; check free-plan availability before relying on it).
