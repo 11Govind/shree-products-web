@@ -316,7 +316,8 @@ export async function listReviews(_request: Request, env: Env): Promise<Response
             EXISTS (SELECT 1 FROM review_photos f WHERE f.review_id = r.id) AS photo
      FROM reviews r JOIN products p ON p.id = r.product_id WHERE r.status = 'approved' ORDER BY r.created_at DESC LIMIT 60`,
   ).all<{ photo: number }>();
-  return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })) }, 200, { "cache-control": "public, max-age=60" });
+  // Never kept by browsers: a review the owner hides must be gone at the next look.
+  return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })) });
 }
 
 /** The photo of a review that is shown in the shop. */

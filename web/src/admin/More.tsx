@@ -32,9 +32,14 @@ const STATE = { pending: "Waiting for you", approved: "Shown in the shop", rejec
 
 export function ReviewsAdmin({ signedOut }: { signedOut: SignedOut }) {
   const { data, setData, problem, setProblem, fail } = useLoaded<{ reviews: AdminReview[] }>("/api/admin/reviews", signedOut);
-  const change = (id: string, body: { status?: string; reply?: string; removePhoto?: boolean }) => {
+  const [saved, setSaved] = useState("");
+  const change = (id: string, body: { status?: string; reply?: string; removePhoto?: boolean }, done: string) => {
     setProblem("");
-    api<{ reviews: AdminReview[] }>(`/api/admin/reviews/${id}`, { method: "PATCH", body }).then(setData, fail);
+    setSaved("");
+    api<{ reviews: AdminReview[] }>(`/api/admin/reviews/${id}`, { method: "PATCH", body }).then((list) => {
+      setData(list);
+      setSaved(done);
+    }, fail);
   };
   return (
     <>
@@ -42,6 +47,9 @@ export function ReviewsAdmin({ signedOut }: { signedOut: SignedOut }) {
         <h1>Reviews</h1>
       </div>
       <p className="muted">Customers can review an order once you mark it delivered. A review shows in the shop only after you choose Show. You can reply, but not change their words.</p>
+      <p role="status" className="ad-saved">
+        {saved}
+      </p>
       <Problem>{problem}</Problem>
       {data?.reviews.length === 0 && <p className="ad-empty">No reviews yet.</p>}
       <ul className="ad-reviews">
@@ -58,7 +66,7 @@ export function ReviewsAdmin({ signedOut }: { signedOut: SignedOut }) {
               key={r.reply ?? ""}
               onSubmit={(e) => {
                 e.preventDefault();
-                change(r.id, { reply: String(new FormData(e.currentTarget).get("reply") ?? "") });
+                change(r.id, { reply: String(new FormData(e.currentTarget).get("reply") ?? "") }, `Your reply to ${r.firstName} is saved.`);
               }}
             >
               <label htmlFor={`reply-${r.id}`}>Your reply (optional)</label>
@@ -69,17 +77,17 @@ export function ReviewsAdmin({ signedOut }: { signedOut: SignedOut }) {
             </form>
             <p className="ad-tools">
               {r.status !== "approved" && (
-                <button type="button" className="btn btn-small" onClick={() => change(r.id, { status: "approved" })}>
+                <button type="button" className="btn btn-small" onClick={() => change(r.id, { status: "approved" }, `The review by ${r.firstName} now shows in the shop.`)}>
                   Show
                 </button>
               )}
               {r.status !== "rejected" && (
-                <button type="button" className="ad-btn" onClick={() => change(r.id, { status: "rejected" })}>
+                <button type="button" className="ad-btn" onClick={() => change(r.id, { status: "rejected" }, `The review by ${r.firstName} is hidden from the shop.`)}>
                   Hide
                 </button>
               )}
               {r.photo && (
-                <button type="button" className="ad-btn" onClick={() => window.confirm("Delete this photo? The review stays.") && change(r.id, { removePhoto: true })}>
+                <button type="button" className="ad-btn" onClick={() => window.confirm("Delete this photo? The review stays.") && change(r.id, { removePhoto: true }, "The photo is deleted.")}>
                   Delete photo
                 </button>
               )}

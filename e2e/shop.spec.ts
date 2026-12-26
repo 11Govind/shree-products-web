@@ -448,6 +448,16 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await expect.poll(() => shown.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1000, 750]);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "What people say" })).toBeVisible();
+  // Hide and Show count at the customer's very next look, not a minute later.
+  for (const [button, message, count] of [["Hide", "The review by Asha is hidden from the shop.", 0], ["Show", "The review by Asha now shows in the shop.", 1]] as const) {
+    await page.goto("/admin/reviews");
+    await card.getByRole("button", { name: button, exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText(message);
+    const loaded = page.waitForResponse("**/api/reviews");
+    await page.goto("/");
+    await loaded;
+    await expect(page.getByText("Sweet test review")).toHaveCount(count);
+  }
   const { reviews } = await (await request.get("/api/admin/reviews", { headers })).json();
   for (const r of reviews) await request.patch(`/api/admin/reviews/${r.id}`, { headers, data: { status: "rejected" } });
 });
