@@ -6,6 +6,7 @@ import type { Quote } from "../../shared/pricing";
 import { alertOwner } from "./alert";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
+import { cleanPhoto, MAX_PHOTO_BYTES, photoResponse } from "./photo";
 import { parseWantedPacks, type WantedPack } from "./validate";
 
 const PLACE_LIMIT = { name: "order", max: 30, windowSeconds: 3600 };
@@ -281,28 +282,41 @@ const plain = (value: unknown, max: number): string =>
 /** Only someone holding a delivered order can review, once per fruit. Shown after the owner approves it. */
 export async function addReview(request: Request, env: Env): Promise<Response> {
   await countHit(request, env, TRACK_LIMIT);
-  const body = await readJson(request);
+  const body = await readJson(request, MAX_PHOTO_BYTES * 1.4 + 8192);
   const row = await findByCodeAndPhone(env, body);
   if (row.status !== "delivered") throw new HttpError(409, "You can review an order once it has been delivered.");
   const { rating } = body;
   const firstName = plain(body.firstName, 40);
   if (!Number.isInteger(rating) || (rating as number) < 1 || (rating as number) > 5) throw new HttpError(400, "Choose 1 to 5 stars.");
   if (!firstName) throw new HttpError(400, "Please enter the first name to show with your review.");
-  const added = await env.DB.prepare(
+  const photo = typeof body.photo === "string" ? cleanPhoto(body.photo) : undefined;
+  if (photo === null) throw new HttpError(400, "That photo cannot be used. Please choose another, or send the review without one.");
+  const id = crypto.randomUUID();
+  const review = env.DB.prepare(
     `INSERT INTO reviews (id, order_id, product_id, rating, body, first_name)
      SELECT ?1, i.order_id, p.id, ?4, ?5, ?6 FROM order_items i JOIN variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id
      WHERE i.order_id = ?2 AND p.slug = ?3 LIMIT 1 ON CONFLICT (order_id, product_id) DO NOTHING`,
-  )
-    .bind(crypto.randomUUID(), row.id, plain(body.slug, 60), rating, plain(body.text, 1000), firstName)
-    .run();
-  if (added.meta.changes !== 1) throw new HttpError(409, "You have already reviewed this fruit, or it was not in this order.");
+  ).bind(id, row.id, plain(body.slug, 60), rating, plain(body.text, 1000), firstName);
+  const [added] = await env.DB.batch([
+    review,
+    ...(photo ? [env.DB.prepare("INSERT INTO review_photos (review_id, jpeg) SELECT id, ?2 FROM reviews WHERE id = ?1").bind(id, photo)] : []),
+  ]);
+  if (added?.meta.changes !== 1) throw new HttpError(409, "You have already reviewed this fruit, or it was not in this order.");
   return json(await tracking(env, row), 201);
 }
 
 export async function listReviews(_request: Request, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at
+    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at,
+            EXISTS (SELECT 1 FROM review_photos f WHERE f.review_id = r.id) AS photo
      FROM reviews r JOIN products p ON p.id = r.product_id WHERE r.status = 'approved' ORDER BY r.created_at DESC LIMIT 60`,
-  ).all();
-  return json({ reviews: results }, 200, { "cache-control": "public, max-age=60" });
+  ).all<{ photo: number }>();
+  return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })) }, 200, { "cache-control": "public, max-age=60" });
+}
+
+/** The photo of a review that is shown in the shop. */
+export async function reviewPhoto(_request: Request, env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT f.jpeg FROM review_photos f JOIN reviews r ON r.id = f.review_id WHERE r.id = ?1 AND r.status = 'approved'").bind(id).first<{ jpeg: string }>();
+  if (!row) throw new HttpError(404, "Not found.");
+  return photoResponse(row.jpeg, "public, max-age=3600");
 }

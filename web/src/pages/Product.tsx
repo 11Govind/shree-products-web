@@ -179,7 +179,7 @@ export function ProductPage({ slug }: { slug: string }) {
                 <span>
                   <strong>{p.shortName}</strong>
                   <br />
-                  <span className="num">{v.inStock ? `${formatRupees(v.pricePaise)} for ${v.packLabel}` : "Sold out for now"}</span>
+                  <span className="num">{v.inStock ? `${formatRupees(v.pricePaise)} for ${v.packLabel}` : "Out of stock"}</span>
                 </span>
               </Link>
             </li>

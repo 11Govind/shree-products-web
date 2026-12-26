@@ -161,3 +161,13 @@ test("LAY-04 plus and minus stay visible in high-contrast mode", async ({ page }
   const white = await page.locator(".qty").first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(white).toBe("rgb(255, 255, 255)"); // the green signs are drawn on it
 });
+
+test("LAY-05 the header stays on one line at every width", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Add to order: Banana" }).click();
+  for (const width of [320, 344, 360, 375, 390, 412, 430, 480, 600, 768, 859, 860, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect((await page.locator(".bar").boundingBox())!.height, String(width)).toBeLessThanOrEqual(66);
+    expect(await wider(page), String(width)).toBeLessThanOrEqual(0);
+  }
+});

@@ -5,6 +5,7 @@ import { formatRupees } from "../../../shared/pricing";
 import { ApiError, cancelOrder, sendReview, trackOrder, type Tracking } from "../api";
 import { MESSAGES } from "../content";
 import { OrderCode, OrderLines, Problem, WhatsApp } from "../parts";
+import { shrinkPhoto } from "../photo";
 import { usePageTitle } from "../router";
 
 const STEP_TEXT: Record<TrackStep, string> = {
@@ -211,11 +212,25 @@ function Reviews({ found, phone, update }: { found: Tracking; phone: string; upd
   const [rating, setRating] = useState(0);
   const [text, setText] = useState("");
   const [firstName, setFirstName] = useState("");
+  const [photo, setPhoto] = useState("");
+  const [opening, setOpening] = useState(false);
+  const add = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState("");
   const [thanks, setThanks] = useState("");
   const [busy, setBusy] = useState(false);
   const current = left.find((p) => p.slug === slug) ?? left[0];
 
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    setProblem("");
+    setOpening(true);
+    try {
+      setPhoto(await shrinkPhoto(file));
+    } catch {
+      setProblem("This photo could not be opened. Please try another one, or a screenshot of it.");
+    }
+    setOpening(false);
+  };
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (busy || !current) return;
@@ -223,10 +238,11 @@ function Reviews({ found, phone, update }: { found: Tracking; phone: string; upd
     setBusy(true);
     setProblem("");
     try {
-      update(await sendReview({ code: found.order.code, phone, slug: current.slug, rating, text, firstName }));
+      update(await sendReview({ code: found.order.code, phone, slug: current.slug, rating, text, firstName, ...(photo && { photo: photo.split(",")[1] }) }));
       setThanks(`Thank you. Your review of ${current.name} will show after we have checked it.`);
       setRating(0);
       setText("");
+      setPhoto("");
     } catch (error) {
       setProblem(reason(error));
     }
@@ -264,11 +280,45 @@ function Reviews({ found, phone, update }: { found: Tracking; phone: string; upd
             <textarea id="r-text" rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
           <div className="field">
+            <p id="r-photo-hint" className="hint">
+              You can add one photo of the fruit. Please leave out faces and addresses.
+            </p>
+            <div className="add-photo">
+              {photo && <img src={photo} alt="The photo you chose" width={88} height={88} />}
+              <label className="btn btn-small btn-line">
+                {opening ? "Opening…" : photo ? "Change the photo" : "Add a photo"}
+                <input
+                  ref={add}
+                  type="file"
+                  className="sr"
+                  accept="image/*"
+                  aria-describedby="r-photo-hint"
+                  onChange={(e) => {
+                    void choose(e.target.files?.[0]);
+                    e.target.value = ""; // so the same photo can be chosen again
+                  }}
+                />
+              </label>
+              {photo && (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => {
+                    setPhoto("");
+                    add.current?.focus();
+                  }}
+                >
+                  Remove photo
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="field">
             <label htmlFor="r-name">First name, shown with your review</label>
             <input id="r-name" value={firstName} maxLength={40} required autoComplete="given-name" onChange={(e) => setFirstName(e.target.value)} />
           </div>
           <Problem>{problem}</Problem>
-          <button type="submit" className="btn btn-small" disabled={busy}>
+          <button type="submit" className="btn btn-small" disabled={busy || opening}>
             {busy ? "Sending…" : "Send review"}
           </button>
         </form>

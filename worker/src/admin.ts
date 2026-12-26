@@ -4,6 +4,7 @@
 import { canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
 import { alertState, sendTest } from "./alert";
+import { photoResponse } from "./photo";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
@@ -276,6 +277,9 @@ export async function removeDetails(request: Request, env: Env, code: string): P
        SELECT ?1, id, status, status, 'Customer details removed', 'admin' FROM orders WHERE id = ?2 AND details_removed_at IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM order_status_history WHERE order_id = ?2 AND note = 'Customer details removed')`,
     ).bind(crypto.randomUUID(), order.id),
+    env.DB.prepare(
+      "DELETE FROM review_photos WHERE review_id IN (SELECT r.id FROM reviews r JOIN orders o ON o.id = r.order_id WHERE o.id = ?1 AND o.details_removed_at IS NOT NULL)",
+    ).bind(order.id),
     env.DB.prepare("UPDATE reviews SET first_name = 'Customer' WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
   ]);
   if (updated?.meta.changes !== 1) throw new HttpError(409, "Details can be removed once an order is delivered, cancelled or refunded.");
@@ -284,10 +288,17 @@ export async function removeDetails(request: Request, env: Env, code: string): P
 
 export async function listAllReviews(_request: Request, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at, r.status, o.code
+    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at, r.status, o.code,
+            EXISTS (SELECT 1 FROM review_photos f WHERE f.review_id = r.id) AS photo
      FROM reviews r JOIN products p ON p.id = r.product_id JOIN orders o ON o.id = r.order_id ORDER BY r.status = 'pending' DESC, r.created_at DESC LIMIT 200`,
-  ).all();
-  return json({ reviews: results });
+  ).all<{ photo: number }>();
+  return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })) });
+}
+
+export async function pendingPhoto(_request: Request, env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT jpeg FROM review_photos WHERE review_id = ?1").bind(id).first<{ jpeg: string }>();
+  if (!row) throw new HttpError(404, "Not found.");
+  return photoResponse(row.jpeg, "private, no-store");
 }
 
 /** Approving shows a review; its words and stars can never be edited here. */
@@ -298,6 +309,7 @@ export async function moderateReview(request: Request, env: Env, id: string): Pr
     .bind(body.status ?? null, text(body.reply, 500) ?? null, id)
     .run();
   if (done.meta.changes !== 1) throw new HttpError(404, "No such review.");
+  if (body.removePhoto === true) await env.DB.prepare("DELETE FROM review_photos WHERE review_id = ?1").bind(id).run();
   return listAllReviews(request, env);
 }
 
@@ -384,7 +396,7 @@ export async function editVariant(request: Request, env: Env, sku: string): Prom
   if (pricePaise !== undefined && (!Number.isInteger(pricePaise) || (pricePaise as number) < 100 || (pricePaise as number) > 1_000_000)) {
     throw new HttpError(400, "Enter a price between ₹1 and ₹10,000.");
   }
-  if (active !== undefined && typeof active !== "boolean") throw new HttpError(400, "Choose in stock or sold out.");
+  if (active !== undefined && typeof active !== "boolean") throw new HttpError(400, "Choose in stock or out of stock.");
   const old = await env.DB.prepare("SELECT id, price_paise, active FROM variants WHERE sku = ?1").bind(sku).first<{ id: string; price_paise: number; active: number }>();
   if (!old) throw new HttpError(404, "No such pack.");
 
@@ -392,7 +404,7 @@ export async function editVariant(request: Request, env: Env, sku: string): Prom
   if (pricePaise !== undefined && pricePaise !== old.price_paise) {
     changes.push(`Price ${formatRupees(old.price_paise)} → ${formatRupees(pricePaise as number)}`);
   }
-  if (active !== undefined && active !== (old.active === 1)) changes.push(active ? "In stock" : "Sold out");
+  if (active !== undefined && active !== (old.active === 1)) changes.push(active ? "In stock" : "Out of stock");
   if (changes.length > 0) {
     await env.DB.batch([
       env.DB.prepare("UPDATE variants SET price_paise = COALESCE(?1, price_paise), active = COALESCE(?2, active) WHERE id = ?3")

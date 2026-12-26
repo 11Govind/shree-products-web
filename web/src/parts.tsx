@@ -73,7 +73,7 @@ export function Quantity({ product, variant }: Pack) {
   const plus = useRef<HTMLButtonElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const n = cart[variant.sku] ?? 0;
-  if (!variant.inStock) return <p className="soldout">Sold out for now.</p>;
+  if (!variant.inStock) return <p className="soldout">Out of stock</p>;
 
   // Keep keyboard focus on the control that replaces the one just used.
   const change = (to: number) => {
@@ -268,7 +268,7 @@ export function Totals({ quote }: { quote: Quote }) {
   );
 }
 
-export function ReviewList({ reviews, showFruit = true }: { reviews: Review[]; showFruit?: boolean }) {
+export function ReviewList({ reviews, showFruit = true, photos = "/api/reviews" }: { reviews: Review[]; showFruit?: boolean; photos?: string }) {
   return (
     <ul className="reviews">
       {reviews.map((r) => (
@@ -278,6 +278,11 @@ export function ReviewList({ reviews, showFruit = true }: { reviews: Review[]; s
             {"☆".repeat(5 - r.rating)}
           </span>
           {r.text && <blockquote>{r.text}</blockquote>}
+          {r.photo && (
+            <a className="review-photo" href={`${photos}/${r.id}/photo`} target="_blank" rel="noopener">
+              <img src={`${photos}/${r.id}/photo`} alt={`${r.product}, photo by ${r.firstName}`} width={160} height={160} loading="lazy" />
+            </a>
+          )}
           <p>
             <strong>{r.firstName}</strong>
             {showFruit && `, on ${r.product}`}

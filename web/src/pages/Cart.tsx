@@ -100,7 +100,7 @@ export function CartPage() {
               <p className="muted">Nothing to pay now. We confirm on WhatsApp, then you pay by UPI.</p>
             </>
           ) : (
-            <p>Everything in your cart is sold out for now.</p>
+            <p>Everything in your cart is out of stock.</p>
           )}
         </aside>
       </div>

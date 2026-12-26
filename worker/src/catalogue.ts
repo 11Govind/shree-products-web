@@ -108,7 +108,7 @@ export async function priceCart(env: Env, wanted: WantedPack[]): Promise<PricedC
     const row = bySku.get(sku);
     if (!row) {
       const name = results.find((r) => r.sku === sku)?.name;
-      throw new HttpError(name ? 409 : 400, name ? `${name} is sold out for now.` : `Not available: ${sku}`);
+      throw new HttpError(name ? 409 : 400, name ? `${name} is out of stock.` : `Not available: ${sku}`);
     }
     variantIds.set(sku, row.variant_id as string);
     lines.push({

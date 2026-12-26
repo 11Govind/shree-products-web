@@ -1,4 +1,5 @@
 // Confirming, cancelling, reviews, removing details, shop texts and counts.
+import { readFileSync } from "node:fs";
 import { customer, expect, order, signIn, test } from "./helpers";
 
 const track = { phone: customer.phone };
@@ -174,4 +175,40 @@ test("ORD-22 from payment onwards nobody can cancel: not the customer, and not t
   // Undoing back to unpaid does not let the customer cancel again.
   for (const [from, to] of [["delivered", "shipped"], ["shipped", "processing"], ["processing", "paid"], ["paid", "pending"]]) await move(from!, to!);
   expect((await request.post("/api/orders/cancel", { data: { code: o.code, ...track } })).status()).toBe(409);
+});
+
+test("REV-02 a review photo is private until approved, has no location in it, and can be deleted", async ({ request }) => {
+  const headers = await signIn(request);
+  const photo = readFileSync("e2e/fixtures/small-with-location.jpg").toString("base64");
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"], ["shipped", "delivered"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  const review = (over: object) => request.post("/api/reviews", { data: { code: o.code, ...track, rating: 5, firstName: "Test", slug: "dried-pineapple", photo, ...over } });
+  expect((await review({ photo: Buffer.from("<svg onload=alert(1)>").toString("base64") })).status()).toBe(400);
+  expect((await review({ photo: "A".repeat(500_000) })).status()).toBe(413);
+  expect((await review({})).status()).toBe(201); // the refused ones did not use up the review
+
+  const mine = async () => (await (await request.get("/api/admin/reviews", { headers })).json()).reviews.find((r: { code: string }) => r.code === o.code);
+  const { id, photo: has } = await mine();
+  expect(has).toBe(true);
+  const shop = `/api/reviews/${id}/photo`;
+  const own = `/api/admin/reviews/${id}/photo`;
+  expect((await request.get(shop)).status()).toBe(404);
+  const res = await request.get(own, { headers });
+  expect(res.headers()["content-type"]).toBe("image/jpeg");
+  expect((await res.body()).toString("latin1")).not.toMatch(/Exif|TestPhoneMaker/);
+
+  const moderate = (data: object) => request.patch(`/api/admin/reviews/${id}`, { headers, data });
+  await moderate({ status: "approved" });
+  expect((await request.get(shop)).status()).toBe(200);
+  await moderate({ removePhoto: true });
+  expect(await mine()).toMatchObject({ photo: false, status: "approved" });
+  expect((await request.get(shop)).status()).toBe(404);
+  await moderate({ status: "rejected" });
+
+  // Removing the customer's details removes their photo too.
+  expect((await review({ slug: "dried-banana-sukeli" })).status()).toBe(201);
+  const second = (await mine()).id;
+  expect((await request.get(`/api/admin/reviews/${second}/photo`, { headers })).status()).toBe(200);
+  await request.post(`/api/admin/orders/${o.code}/remove-details`, { headers, data: {} });
+  expect((await request.get(`/api/admin/reviews/${second}/photo`, { headers })).status()).toBe(404);
 });

@@ -32,7 +32,7 @@ const STATE = { pending: "Waiting for you", approved: "Shown in the shop", rejec
 
 export function ReviewsAdmin({ signedOut }: { signedOut: SignedOut }) {
   const { data, setData, problem, setProblem, fail } = useLoaded<{ reviews: AdminReview[] }>("/api/admin/reviews", signedOut);
-  const change = (id: string, body: { status?: string; reply?: string }) => {
+  const change = (id: string, body: { status?: string; reply?: string; removePhoto?: boolean }) => {
     setProblem("");
     api<{ reviews: AdminReview[] }>(`/api/admin/reviews/${id}`, { method: "PATCH", body }).then(setData, fail);
   };
@@ -53,7 +53,7 @@ export function ReviewsAdmin({ signedOut }: { signedOut: SignedOut }) {
                 {when(r.at)}, order <Link href={`/admin/orders/${r.code}`}>{r.code}</Link>
               </span>
             </p>
-            <ReviewList reviews={[r]} />
+            <ReviewList reviews={[r]} photos="/api/admin/reviews" />
             <form
               key={r.reply ?? ""}
               onSubmit={(e) => {
@@ -76,6 +76,11 @@ export function ReviewsAdmin({ signedOut }: { signedOut: SignedOut }) {
               {r.status !== "rejected" && (
                 <button type="button" className="ad-btn" onClick={() => change(r.id, { status: "rejected" })}>
                   Hide
+                </button>
+              )}
+              {r.photo && (
+                <button type="button" className="ad-btn" onClick={() => window.confirm("Delete this photo? The review stays.") && change(r.id, { removePhoto: true })}>
+                  Delete photo
                 </button>
               )}
             </p>

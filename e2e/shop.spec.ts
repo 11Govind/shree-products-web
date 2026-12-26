@@ -241,7 +241,7 @@ test("UI-25 checkout says what sold out, and marks required fields", async ({ pa
     await route.fulfill({ json: body });
   });
   await page.reload();
-  await expect(page.getByRole("alert")).toHaveText("Dried Chikku is sold out for now.");
+  await expect(page.getByRole("alert")).toHaveText("Dried Chikku is out of stock.");
   await expect(page.getByText("Your cart is empty.")).toHaveCount(0);
 });
 
@@ -375,6 +375,15 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await expect(page.getByRole("alert")).toHaveText("Choose 1 to 5 stars.");
   await page.getByLabel("5 stars").check();
   await page.getByLabel("Your review (optional)").fill("Sweet test review");
+  const pick = page.getByLabel("Add a photo");
+  await pick.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a photo") });
+  await expect(page.getByRole("alert")).toContainText("This photo could not be opened.");
+  await pick.setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByAltText("The photo you chose")).toBeVisible();
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  await expect(page.getByAltText("The photo you chose")).toHaveCount(0);
+  await pick.setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByAltText("The photo you chose")).toBeVisible();
   await page.getByRole("button", { name: "Send review" }).click();
   await expect(page.locator(".review-form").getByRole("status")).toContainText("Your review of Dried Papaya will show after we have checked it.");
 
@@ -387,6 +396,9 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await expect(card).toContainText("Shown in the shop");
   await page.goto("/fruit/dried-papaya");
   await expect(page.getByText("Sweet test review")).toBeVisible();
+  const shown = page.getByAltText("Dried Papaya, photo by Asha");
+  await shown.scrollIntoViewIfNeeded();
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1000, 750]);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "What people say" })).toBeVisible();
   const { reviews } = await (await request.get("/api/admin/reviews", { headers })).json();
@@ -552,11 +564,38 @@ test("UI-42 a cart where everything sold out shows no totals", async ({ page, re
   await stock(false);
   try {
     await page.goto("/cart");
-    await expect(page.getByText("Everything in your cart is sold out for now.")).toBeVisible();
+    await expect(page.getByText("Everything in your cart is out of stock.")).toBeVisible();
     await expect(page.getByText("Subtotal")).toHaveCount(0);
     await expect(page.locator("progress")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add Banana" })).toBeVisible();
   } finally {
     await stock(true);
   }
+});
+
+test("UI-44 the owner turns a fruit off and on, and the shop follows", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Prices and stock" }).click();
+  const toggle = page.getByRole("switch", { name: "Dried Pineapple in stock" });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  try {
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toHaveText("Out of stock");
+    await expect(page.getByRole("status")).toHaveText("Dried Pineapple is out of stock. Customers cannot order it.");
+    await page.goto("/");
+    await expect(fruit(page, "Dried Pineapple")).toContainText("Out of stock");
+    await expect(add(page, "Pineapple")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Four Fruit Discovery Pack" })).toHaveCount(0);
+    await page.goto("/fruit/dried-pineapple");
+    await expect(page.getByText("Out of stock", { exact: true })).toBeVisible();
+  } finally {
+    await page.goto("/admin/packs");
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+  }
+  await page.goto("/");
+  await expect(add(page, "Pineapple")).toBeVisible();
 });

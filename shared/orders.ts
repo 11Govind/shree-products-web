@@ -46,6 +46,7 @@ export interface Review {
   text: string;
   firstName: string;
   reply: string | null;
+  photo: boolean;
   at: string;
 }
 

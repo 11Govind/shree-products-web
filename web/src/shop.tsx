@@ -137,7 +137,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   return <ShopContext value={value}>{children}</ShopContext>;
 }
 
-/** "Dried Chikku is sold out for now." */
-export const soldOutText = (names: string[]): string => `${names.join(" and ")} ${names.length === 1 ? "is" : "are"} sold out for now.`;
+/** "Dried Chikku is out of stock." */
+export const soldOutText = (names: string[]): string => `${names.join(" and ")} ${names.length === 1 ? "is" : "are"} out of stock.`;
 
 export const packCount = (n: number): string => `${n} ${n === 1 ? "pack" : "packs"}`;

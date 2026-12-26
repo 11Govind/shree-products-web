@@ -29,12 +29,29 @@ export class HttpError extends Error {
   }
 }
 
-/** Reads a JSON body, refusing anything over MAX_BODY_BYTES before parsing it. */
-export async function readJson(request: Request): Promise<Record<string, unknown>> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_BODY_BYTES) throw new HttpError(413, "Request is too large.");
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) throw new HttpError(413, "Request is too large.");
+/** Reads at most maxBytes, and stops as soon as more arrives, whatever size the sender claimed. */
+async function readText(request: Request, maxBytes: number): Promise<string> {
+  if (Number(request.headers.get("content-length") ?? "0") > maxBytes) throw new HttpError(413, "Request is too large.");
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += (value as Uint8Array).byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new HttpError(413, "Request is too large.");
+    }
+    text += decoder.decode(value as Uint8Array, { stream: true });
+  }
+}
+
+/** Reads a JSON body, refusing anything over maxBytes before parsing it. */
+export async function readJson(request: Request, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
+  const text = await readText(request, maxBytes);
   try {
     const body: unknown = JSON.parse(text);
     return typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};

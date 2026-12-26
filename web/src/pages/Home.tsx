@@ -52,7 +52,7 @@ function Fruits() {
       </div>
       <div className="tray">
         {packs.map(({ product, variant }) => (
-          <article key={variant.sku} className={`tile ${fruitColour(product.slug)}`} aria-label={product.name}>
+          <article key={variant.sku} className={`tile ${fruitColour(product.slug)}${variant.inStock ? "" : " tile-out"}`} aria-label={product.name}>
             <Link className="tile-photo" href={`/fruit/${product.slug}`} tabIndex={-1} aria-hidden="true">
               <FruitPhoto slug={product.slug} sizes="(min-width: 860px) 24vw, 46vw" decorative />
             </Link>

@@ -580,7 +580,7 @@ function Packs({ signedOut }: { signedOut: SignedOut }) {
       <div className="ad-head">
         <h1>Prices and stock</h1>
       </div>
-      <p className="muted">Changes show in the shop within about a minute. Orders already placed keep their price.</p>
+      <p className="muted">Turn a fruit off when you run out: the shop then shows it as out of stock. Changes show within about a minute. Orders already placed keep their price.</p>
       <ul className="ad-packs">
         {packs?.map((p) => (
           <li key={p.sku} className="ad-card">
@@ -609,15 +609,16 @@ function Packs({ signedOut }: { signedOut: SignedOut }) {
                 Save price
               </button>
             </form>
-            <label className="ad-switch">
-              <input
-                type="checkbox"
-                checked={p.active}
-                aria-label={`${p.name} in stock`}
-                onChange={(e) => void change(p, { active: e.target.checked }, `${p.name} is ${e.target.checked ? "in stock" : "sold out"}.`)}
-              />
-              In stock
-            </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={p.active}
+              aria-label={`${p.name} in stock`}
+              className="ad-switch"
+              onClick={() => void change(p, { active: !p.active }, `${p.name} is ${p.active ? "out of stock. Customers cannot order it" : "in stock again"}.`)}
+            >
+              <span aria-hidden="true">{p.active ? "In stock" : "Out of stock"}</span>
+            </button>
           </li>
         ))}
       </ul>

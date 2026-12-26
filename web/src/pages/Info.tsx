@@ -118,7 +118,7 @@ export function PrivacyPage() {
       </ul>
       <p>We do not sell your details or use them for advertising.</p>
       <h2>If you write a review</h2>
-      <p>We show the first name, stars and words you send, after we have checked them.</p>
+      <p>We show the first name, stars, words and photo you send, after we have checked them. We remove hidden data from the photo, such as where it was taken.</p>
       <h2>In your browser</h2>
       <p>
         This site has no advertising or tracking cookies. Your browser remembers your cart, and the address you are typing until you order or close the
@@ -128,7 +128,7 @@ export function PrivacyPage() {
       <h2>Having your details removed</h2>
       <p>
         We keep them until you ask us to remove them. <Ask>Message us on WhatsApp</Ask> from the number you ordered with. Once your order is complete,
-        we remove your name, phone and address, from any review too, and keep only what was sold, for how much, and the payment reference.
+        we remove your name, phone and address, and the name and photo on any review. We keep only what was sold, for how much, and the payment reference.
       </p>
       <Contact />
     </Info>

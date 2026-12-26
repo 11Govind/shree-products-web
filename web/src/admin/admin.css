@@ -51,8 +51,6 @@
 .ad-packs li > strong { flex: 1 1 220px; }
 .ad-packs form { display: flex; align-items: center; gap: 8px; }
 .ad-packs input[type="number"] { width: 90px; min-height: 44px; padding: 0 10px; border: 1.5px solid var(--field); border-radius: 8px; }
-.ad-switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
-.ad-switch input { width: 22px; height: 22px; }
 .ad-login { display: grid; gap: 16px; justify-items: center; max-width: 360px; margin: 12vh auto 0; padding: 20px; }
 .ad-login form { display: grid; gap: 16px; width: 100%; }
 @media (width >= 860px) {
@@ -84,3 +82,8 @@
 .ad-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
 .ad-alerts [role="status"] { flex-basis: 100%; font-weight: 600; }
 .ad-alerts [role="status"]:empty { display: none; }
+.ad-switch { display: inline-flex; align-items: center; gap: 12px; min-width: 168px; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 700; cursor: pointer; }
+.ad-switch::before { content: ""; flex: none; width: 52px; height: 30px; border: 2px solid var(--field); border-radius: 999px; background: radial-gradient(circle at 13px 50%, var(--field) 9px, transparent 10px) #fff; }
+.ad-switch[aria-checked="true"]::before { border-color: var(--leaf); background: radial-gradient(circle at 35px 50%, #fff 9px, transparent 10px) var(--leaf); }
+.ad-switch[aria-checked="false"] { color: var(--alert); }
+@media (forced-colors: active) { .ad-switch::before { forced-color-adjust: none; } }

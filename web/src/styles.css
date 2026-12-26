@@ -65,7 +65,7 @@ h2 + .lede { margin-top: 10px; }
 .announce { padding: 7px var(--gutter) 5px; background: var(--sun); color: var(--leaf); font-size: .9375rem; font-weight: 600; line-height: 1.3; text-align: center; }
 .bar { position: sticky; top: 0; z-index: 10; background: var(--leaf); color: #fff; }
 .bar-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1200px; min-height: 64px; margin-inline: auto; padding-inline: var(--gutter); }
-.brand { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; font-family: var(--display); font-size: 1.25rem; font-weight: 700; line-height: 1; text-decoration: none; }
+.brand { display: flex; flex: 1 1 0; align-items: center; gap: 10px; min-width: min-content; min-height: 44px; font-family: var(--display); font-size: 1.25rem; font-weight: 700; line-height: 1; text-decoration: none; }
 .brand-mark { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #fff; }
 .bar-links { display: none; gap: 26px; margin-right: 14px; font-weight: 500; }
 .bar-links a, .menu a { text-decoration-color: transparent; }
@@ -121,7 +121,10 @@ h2 + .lede { margin-top: 10px; }
 .qty-plus { background: linear-gradient(var(--leaf) 0 0) center / 16px 2.5px no-repeat, linear-gradient(var(--leaf) 0 0) center / 2.5px 16px no-repeat; }
 .qty-btn:disabled { opacity: .3; cursor: default; }
 .qty-max { margin-top: 8px; font-size: .9375rem; }
-.soldout { padding: 14px 0; font-weight: 700; }
+.soldout { display: grid; place-items: center; min-height: 52px; padding: 5px 16px 0; border: 2px dashed currentColor; border-radius: 999px; font-family: var(--display); font-size: 1.1875rem; font-weight: 700; line-height: 1.1; }
+.tile .soldout { margin-top: 12px; }
+.cart-qty .soldout { min-height: 40px; font-size: 1.0625rem; }
+.tile-out .tile-photo { opacity: .5; }
 
 /* Shaped like the label on the pouch: green, a yellow line, big round corners. */
 .discovery { display: grid; gap: 20px; margin-block: clamp(40px, 6vw, 72px); padding: 34px 24px 26px; border: 8px solid var(--leaf); border-radius: 40px; background: var(--leaf); box-shadow: inset 0 0 0 3px var(--sun); color: #fff; }
@@ -156,6 +159,12 @@ h2 + .lede { margin-top: 10px; }
 .reviews { display: grid; gap: 26px; padding: 0; list-style: none; }
 .stars { color: var(--leaf); font-size: 1.25rem; letter-spacing: 2px; line-height: 1.2; }
 .reviews blockquote { margin: 4px 0; font-size: 1.1875rem; white-space: pre-line; }
+.review-photo { display: block; width: 160px; margin: 8px 0; }
+.review-photo img { width: 160px; height: 160px; border-radius: 18px; background: var(--mist); object-fit: cover; }
+.add-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.add-photo img { width: 88px; height: 88px; border-radius: 14px; object-fit: cover; }
+.add-photo .btn { position: relative; }
+.add-photo .btn:focus-within { outline: 3px solid var(--leaf); outline-offset: 3px; }
 .review-reply { margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: var(--mist); }
 .reels-note { margin: 32px 0 14px; color: var(--ink-2); }
 .soon { background: var(--mist); }
@@ -325,7 +334,7 @@ h2 + .lede { margin-top: 10px; }
   .tile-price { margin-top: 0; padding-top: 6px; }
 }
 /* The smallest phones. */
-@media (width < 350px) {
+@media (width < 380px) {
   :root { --gutter: 14px; }
   .brand { gap: 7px; font-size: 1.0625rem; }
   .brand-mark { width: 36px; height: 36px; }

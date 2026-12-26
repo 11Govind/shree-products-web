@@ -52,7 +52,7 @@ From December 2026, before the current design (run `npm run test:all` for today'
 | GET | `/api/products` | Active and coming-soon products with packs, prices, stock status and the delivery rule |
 | POST | `/api/orders` | Saves an order. The server works out the price; prices from the browser are ignored. Bodies over 8 KB get 413 |
 | POST | `/api/orders/track`, `/api/orders/cancel` | Need the order number and the mobile number. Cancelling works until the owner confirms |
-| GET, POST | `/api/reviews` | Approved reviews; a new review for a delivered order |
+| GET, POST | `/api/reviews` | Approved reviews; a new review for a delivered order, with one optional photo |
 | POST | `/api/count` | Adds one to an anonymous daily total |
 | | `/api/admin/...` | Orders, prices, reviews, numbers. Need a sign-in |
 
@@ -92,6 +92,9 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - Steps: placed, confirmed by the owner, paid, packed, sent, delivered. The customer can cancel or correct an order until it is confirmed.
 - To change a phone number or address, the customer asks on WhatsApp (link on the tracking page) and the owner edits it in the admin,
   until the parcel is sent.
+- Prices and stock has a switch per fruit. Off shows "Out of stock" in the shop and refuses orders for it.
+- A review can have one photo. The browser makes it small, the server accepts only JPEG up to 300 KB and removes hidden data such as
+  the location, and it is stored in D1 (`review_photos`). It shows only after approval, and can be deleted on its own.
 - "Remove customer details" on a finished order deletes the name, phone and address and keeps what was sold.
 - If an order email fails, the Orders page says so until the next one is sent.
 - New-order emails need two Worker secrets: `ALERT_EMAIL` (where to send them) and `RESEND_API_KEY` (from a free Resend

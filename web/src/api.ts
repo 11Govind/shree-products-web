@@ -91,6 +91,8 @@ export interface NewReview {
   rating: number;
   text: string;
   firstName: string;
+  /** A small JPEG as base64. */
+  photo?: string;
 }
 export const sendReview = (body: NewReview): Promise<Tracking> => api("/api/reviews", { method: "POST", body });
 export const fetchReviews = (signal?: AbortSignal): Promise<{ reviews: Review[] }> => api("/api/reviews", { signal });

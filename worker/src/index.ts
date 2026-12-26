@@ -6,7 +6,7 @@ import * as admin from "./admin";
 import { listProducts } from "./catalogue";
 import { countEvent } from "./counts";
 import { HttpError, json, type Env } from "./http";
-import { addReview, cancelOrder, listReviews, placeOrder, trackOrder } from "./orders";
+import { addReview, cancelOrder, listReviews, placeOrder, reviewPhoto, trackOrder } from "./orders";
 import { renderPage, robots, sitemap } from "./page";
 
 // Pages are sent by this Worker. web/public/_headers covers the static files.
@@ -17,6 +17,7 @@ const PAGE_HEADERS: Record<string, string> = {
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
+  "cross-origin-opener-policy": "same-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 };
 
@@ -39,6 +40,8 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/orders\/track$/, { POST: trackOrder }],
   [/^\/api\/orders\/cancel$/, { POST: (request, env, _param, ctx) => cancelOrder(request, env, ctx) }],
   [/^\/api\/reviews$/, { GET: listReviews, POST: addReview }],
+  [/^\/api\/reviews\/([0-9a-f-]{36})\/photo$/, { GET: reviewPhoto }],
+  [/^\/api\/admin\/reviews\/([0-9a-f-]{36})\/photo$/, { GET: admin.guard(admin.pendingPhoto) }],
   [/^\/api\/count$/, { POST: countEvent }],
   [/^\/api\/admin\/login$/, { POST: admin.login }],
   [/^\/api\/admin\/logout$/, { POST: admin.logout }],
@@ -62,7 +65,7 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
 const LOOKS_LIKE_FILE = /\/[^/]+\.[A-Za-z0-9]{1,8}$/;
 
 /** Phones like to start with a capital letter: "/Admin" is /admin. Order numbers are capitals. */
-const tidyPath = (path: string): string => path.toLowerCase().replace(/^(\/order\/|\/admin\/orders\/)([a-z0-9-]+)/, (_, start: string, code: string) => start + code.toUpperCase());
+const tidyPath = (path: string): string => path.toLowerCase().replace(/^\/{2,}/, "/").replace(/^(\/order\/|\/admin\/orders\/)([a-z0-9-]+)/, (_, start: string, code: string) => start + code.toUpperCase());
 
 async function handlePage(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -76,7 +79,8 @@ async function handlePage(request: Request, env: Env, url: URL): Promise<Respons
     return file.status === 404 ? new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;
   }
   const path = tidyPath(url.pathname);
-  if (path !== url.pathname) return Response.redirect(new URL(path + url.search, url.origin).href, 301);
+  // The address is joined as text: resolving "//other.site/x" as a link would leave this site.
+  if (path !== url.pathname) return Response.redirect(url.origin + path + url.search, 301);
   return renderPage(request, env, url);
 }
 

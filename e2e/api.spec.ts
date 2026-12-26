@@ -1,6 +1,24 @@
 // API + database integration tests: real Worker, real (local) D1 seeded by
 // the migrations. Expected values come from the live site's published prices.
+import { connect } from "node:net";
 import { expect, order, test } from "./helpers";
+
+/** Sends the bytes as they are: normal clients tidy an address before sending it. */
+function raw(base: string, head: string, body: string[] = []): Promise<string> {
+  const { hostname, port, host } = new URL(base);
+  return new Promise((resolve, reject) => {
+    const socket = connect(Number(port), hostname);
+    let answer = "";
+    socket.on("data", (data) => (answer += data));
+    socket.on("close", () => resolve(answer));
+    socket.on("error", () => (answer ? resolve(answer) : reject(new Error("no answer"))));
+    socket.write(`${head} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n${body.length ? "Transfer-Encoding: chunked\r\nContent-Type: application/json\r\n" : ""}\r\n`);
+    for (const chunk of body) socket.write(chunk);
+  });
+}
+const rawGet = (base: string, path: string) => raw(base, `GET ${path}`);
+const rawChunks = (base: string, path: string, kilobytes: number) =>
+  raw(base, `POST ${path}`, [...Array.from({ length: kilobytes / 10 }, () => `2800\r\n${"a".repeat(0x2800)}\r\n`), "0\r\n\r\n"]);
 
 
 test.describe("catalogue", () => {
@@ -180,6 +198,19 @@ test.describe("headers and static files", () => {
       expect(new URL(res.headers()["location"]!).pathname + new URL(res.headers()["location"]!).search).toBe(to);
       expect((await request.get(from!)).status(), from).toBe(200);
     }
+  });
+
+  test("SEC-30 no address on this site leads to another site", async ({ baseURL }) => {
+    for (const path of ["//evil.example/ADMIN", "///evil.example/Admin", "/\\\\evil.example/ADMIN", "/%2F%2Fevil.example/ADMIN", "//EVIL.example", "/https://evil.example/A"]) {
+      const answer = await rawGet(baseURL!, path);
+      const to = /^location: (.*)$/im.exec(answer)?.[1]?.trim();
+      if (to) expect(new URL(to, baseURL).host, `${path} -> ${to}`).toBe(new URL(baseURL!).host);
+    }
+  });
+
+  test("SEC-31 a request that hides its size is cut off early", async ({ baseURL }) => {
+    const answer = await rawChunks(baseURL!, "/api/orders/track", 2_000);
+    expect(answer).toMatch(/^HTTP\/1\.1 413/);
   });
 
   test("API-30 visits are counted by known event only", async ({ request }) => {
