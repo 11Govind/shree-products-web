@@ -209,13 +209,14 @@ async function findByCodeAndPhone(env: Env, body: Record<string, unknown>): Prom
 }
 
 async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown>> {
-  const [history, items] = await Promise.all([
+  const [history, photo, items] = await Promise.all([
     env.DB.prepare(
       `SELECT to_status AS status, MAX(at) AS at FROM order_status_history
        WHERE order_id = ?1 AND from_status IS NOT to_status GROUP BY to_status`,
     )
       .bind(row.id)
       .all<{ status: OrderStatus; at: string }>(),
+    env.DB.prepare("SELECT token FROM order_photos WHERE order_id = ?1").bind(row.id).first<{ token: string }>(),
     row.status === "delivered"
       ? env.DB.prepare(
           `SELECT DISTINCT p.slug, p.name, EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = ?1 AND r.product_id = p.id) AS reviewed
@@ -228,7 +229,6 @@ async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown
   const times = new Map<string, string | null>(history.results.map((r) => [r.status, r.at]));
   times.set("placed", row.created_at);
   times.set("confirmed", row.confirmed_at);
-  const parcel = await env.DB.prepare("SELECT token FROM parcel_photos WHERE order_id = ?1").bind(row.id).first<{ token: string }>();
   const closed = row.status === "cancelled" || row.status === "refunded";
   const reached = row.status === "pending" ? (row.confirmed_at ? 1 : 0) : TRACK_STEPS.indexOf(row.status as TrackStep);
   return {
@@ -238,7 +238,7 @@ async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown
     city: row.city,
     pincode: row.pincode,
     trackingNumber: row.tracking_number,
-    parcelPhoto: parcel?.token ?? null,
+    orderPhoto: photo?.token ?? null,
     closedAt: closed ? (times.get(row.status) ?? null) : null,
     steps: TRACK_STEPS.map((step, i) => ({ step, done: i <= reached, at: i <= reached ? (times.get(step) ?? null) : null })),
     reviewable: (items?.results ?? []).map((p) => ({ ...p, reviewed: p.reviewed === 1 })),

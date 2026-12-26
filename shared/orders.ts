@@ -29,6 +29,9 @@ export function isOrderStatus(value: unknown): value is OrderStatus {
   return typeof value === "string" && (ORDER_STATUSES as readonly string[]).includes(value);
 }
 
+/** The name, phone and address can be changed until the parcel is sent. */
+export const ADDRESS_OPEN: readonly OrderStatus[] = ["pending", "paid", "processing"];
+
 export const canMove = (from: OrderStatus, to: OrderStatus): boolean => NEXT_STATUSES[from].includes(to);
 
 /** The steps a customer sees on the tracking page, in order. */

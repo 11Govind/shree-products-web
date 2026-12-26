@@ -1,7 +1,7 @@
 // The admin back office API. One owner password (a Worker secret), a session
 // cookie the page's scripts cannot read, and a log line for every change.
 
-import { canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
+import { ADDRESS_OPEN, canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
 import { cleanPhoto, MAX_PHOTO_BODY, photoResponse } from "./photo";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
@@ -136,16 +136,16 @@ async function findOrder(env: Env, code: string): Promise<AdminOrder> {
 
 export async function getOrder(_request: Request, env: Env, code: string): Promise<Response> {
   const { id, ...order } = await findOrder(env, code);
-  const [lines, parcel, history] = await Promise.all([
+  const [lines, photo, history] = await Promise.all([
     orderLines(env, id),
-    env.DB.prepare("SELECT token FROM parcel_photos WHERE order_id = ?1").bind(id).first<{ token: string }>(),
+    env.DB.prepare("SELECT token FROM order_photos WHERE order_id = ?1").bind(id).first<{ token: string }>(),
     env.DB.prepare(
       'SELECT from_status AS "from", to_status AS "to", note, actor, at FROM order_status_history WHERE order_id = ?1 ORDER BY at DESC, rowid DESC',
     )
       .bind(id)
       .all(),
   ]);
-  return json({ ...order, lines, parcelPhoto: parcel?.token ?? null, history: history.results });
+  return json({ ...order, lines, orderPhoto: photo?.token ?? null, history: history.results });
 }
 
 interface Details {
@@ -227,7 +227,7 @@ export async function editCustomer(request: Request, env: Env, code: string): Pr
   const { customer: c, errors } = checkCustomer(await readJson(request));
   if (Object.keys(errors).length > 0) return json({ error: "Please check the highlighted details.", fields: errors }, 422);
   const order = await findOrder(env, code);
-  const open = "status IN ('pending', 'paid', 'processing') AND details_removed_at IS NULL";
+  const open = `status IN (${ADDRESS_OPEN.map((s) => `'${s}'`).join(", ")}) AND details_removed_at IS NULL`;
   const [updated] = await env.DB.batch([
     env.DB.prepare(
       `UPDATE orders SET customer_name = ?2, phone = ?3, address_line1 = ?4, address_line2 = ?5, city = ?6, state = ?7, pincode = ?8, updated_at = ${NOW}
@@ -278,7 +278,7 @@ export async function removeDetails(request: Request, env: Env, code: string): P
     env.DB.prepare(
       "DELETE FROM review_photos WHERE review_id IN (SELECT r.id FROM reviews r JOIN orders o ON o.id = r.order_id WHERE o.id = ?1 AND o.details_removed_at IS NOT NULL)",
     ).bind(order.id),
-    env.DB.prepare("DELETE FROM parcel_photos WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
+    env.DB.prepare("DELETE FROM order_photos WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
     env.DB.prepare("UPDATE reviews SET first_name = 'Customer' WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
   ]);
   if (updated?.meta.changes !== 1) throw new HttpError(409, "Details can be removed once an order is delivered, cancelled or refunded.");
@@ -286,7 +286,7 @@ export async function removeDetails(request: Request, env: Env, code: string): P
 }
 
 /** Adds, replaces or removes the photo of the order, at any step. A new photo gets a new link; the old one stops working. */
-export async function setParcelPhoto(request: Request, env: Env, code: string): Promise<Response> {
+export async function setOrderPhoto(request: Request, env: Env, code: string): Promise<Response> {
   const { photo } = await readJson(request, MAX_PHOTO_BODY);
   const order = await findOrder(env, code);
   const clean = typeof photo === "string" ? cleanPhoto(photo) : null;
@@ -300,13 +300,13 @@ export async function setParcelPhoto(request: Request, env: Env, code: string): 
     clean
       ? [
           env.DB.prepare(
-            `INSERT INTO parcel_photos (order_id, token, jpeg)
+            `INSERT INTO order_photos (order_id, token, jpeg)
              SELECT id, ?2, ?3 FROM orders WHERE id = ?1 AND details_removed_at IS NULL
              ON CONFLICT (order_id) DO UPDATE SET token = excluded.token, jpeg = excluded.jpeg, created_at = ${NOW}`,
           ).bind(order.id, hex(crypto.getRandomValues(new Uint8Array(16))), clean),
           note("Photo added"),
         ]
-      : [env.DB.prepare("DELETE FROM parcel_photos WHERE order_id = ?1").bind(order.id), note("Photo removed")],
+      : [env.DB.prepare("DELETE FROM order_photos WHERE order_id = ?1").bind(order.id), note("Photo removed")],
   );
   if (clean && changed?.meta.changes !== 1) throw new HttpError(409, "The customer details of this order were removed, so a photo cannot be added.");
   return getOrder(request, env, code);
@@ -321,7 +321,8 @@ export async function listAllReviews(_request: Request, env: Env): Promise<Respo
   return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })) });
 }
 
-export async function pendingPhoto(_request: Request, env: Env, id: string): Promise<Response> {
+/** The photo of any review, also before it is approved. */
+export async function reviewPhoto(_request: Request, env: Env, id: string): Promise<Response> {
   const row = await env.DB.prepare("SELECT jpeg FROM review_photos WHERE review_id = ?1").bind(id).first<{ jpeg: string }>();
   if (!row) throw new HttpError(404, "Not found.");
   return photoResponse(row.jpeg, "private, no-store");

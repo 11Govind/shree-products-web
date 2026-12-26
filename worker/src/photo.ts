@@ -1,4 +1,4 @@
-// Photos that customers add to a review. The browser makes them small before
+// Photos of a review or an order. The browser makes them small before
 // sending; this checks that they really are JPEGs and removes hidden data,
 // such as the place where a phone took the picture.
 

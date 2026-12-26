@@ -83,5 +83,5 @@
 .ad-switch[aria-checked="true"]::before { border-color: var(--leaf); background: radial-gradient(circle at 35px 50%, #fff 9px, transparent 10px) var(--leaf); }
 .ad-switch[aria-checked="false"] { color: var(--alert); }
 @media (forced-colors: active) { .ad-switch::before { forced-color-adjust: none; } }
-.ad-parcel { display: grid; gap: 8px; justify-items: start; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-.ad-parcel h3 { font-family: var(--text); font-size: 1.0625rem; font-weight: 600; }
+.ad-photo { display: grid; gap: 8px; justify-items: start; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ad-photo h3 { font-family: var(--text); font-size: 1.0625rem; font-weight: 600; }

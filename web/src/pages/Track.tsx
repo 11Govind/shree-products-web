@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { PAGES, PHONE_DISPLAY } from "../../../shared/facts";
-import type { OrderStatus, TrackStep } from "../../../shared/orders";
+import { ADDRESS_OPEN, type OrderStatus, type TrackStep } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { ApiError, cancelOrder, sendReview, trackOrder, type Tracking } from "../api";
 import { MESSAGES } from "../content";
@@ -122,7 +122,7 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
           ))}
         </ol>
       )}
-      {found.parcelPhoto && <img className="parcel-photo" src={`/parcel/${found.parcelPhoto}.jpg`} alt="Your order" loading="lazy" />}
+      {found.orderPhoto && <img className="order-photo" src={`/photo/${found.orderPhoto}.jpg`} alt="Your order" loading="lazy" />}
       {found.trackingNumber && (
         <p>
           India Post tracking number <strong className="num">{found.trackingNumber}</strong>
@@ -141,7 +141,7 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
       <p className="muted">
         Going to {found.city}, {found.pincode}
       </p>
-      {(order.status === "pending" || order.status === "paid" || order.status === "processing") && (
+      {ADDRESS_OPEN.includes(order.status) && (
         <p>
           <WhatsApp text={`Hello Shree Products, please change my order ${order.code}.\nNew address:\nNew mobile number:`}>Change the address or phone number</WhatsApp>
         </p>

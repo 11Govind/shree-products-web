@@ -600,7 +600,7 @@ test("UI-44 the owner turns a fruit off and on, and the shop follows", async ({ 
   await expect(add(page, "Pineapple")).toBeVisible();
 });
 
-test("UI-45 the owner adds a parcel photo, sends it on WhatsApp, and the customer sees it", async ({ page, request, context }) => {
+test("UI-45 the owner adds an order photo, sends it on WhatsApp, and the customer sees it", async ({ page, request, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const headers = await signIn(request);
   const { order: o } = await (await order(request)).json();
@@ -617,7 +617,7 @@ test("UI-45 the owner adds a parcel photo, sends it on WhatsApp, and the custome
   await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByRole("status")).toHaveText("Photo saved. Message on WhatsApp now includes it.");
   await expect(page.getByLabel("Private note")).toHaveValue("typed first");
-  const link = /Photo of your order: (http\S+\/parcel\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
+  const link = /Photo of your order: (http\S+\/photo\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
   // A new order can have one too, and the owner can still type the UPI details at the end.
   const { order: fresh } = await (await order(request)).json();
   await page.goto(`/admin/orders/${fresh.code}`);
@@ -639,4 +639,30 @@ test("UI-45 the owner adds a parcel photo, sends it on WhatsApp, and the custome
   await page.getByLabel("Mobile number used for the order").fill("9876543210");
   await page.getByRole("button", { name: "Find my order" }).click();
   await expect(shown).toBeVisible();
+});
+
+test("UI-46 a review photo has time to arrive over a slow connection", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"], ["shipped", "delivered"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await page.clock.install();
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  await page.getByLabel("5 stars").check();
+  await page.getByLabel("First name").fill("Slow");
+  await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByAltText("The photo you chose")).toBeVisible();
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route("**/api/reviews", async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Send review" }).click();
+  await expect(page.getByRole("button", { name: "Sending…" })).toBeVisible();
+  await page.clock.runFor(60_000);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  arrive();
+  await expect(page.locator(".review-form").getByRole("status")).toContainText("Thank you.");
 });

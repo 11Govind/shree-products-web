@@ -188,7 +188,7 @@ export function PhotoPicker({ photo, hint, busy = false, onChange, onOpening }: 
       <div className="add-photo">
         {photo && <img src={photo} alt="The photo you chose" width={88} height={88} />}
         <label className="btn btn-small btn-line">
-          {opening ? "Opening…" : photo ? "Change the photo" : "Add a photo"}
+          {opening ? "Opening…" : busy ? "Please wait…" : photo ? "Change the photo" : "Add a photo"}
           <input
             ref={input}
             type="file"

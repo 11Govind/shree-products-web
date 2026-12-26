@@ -1,9 +1,9 @@
 // The back office: orders and packs, for the owner only. Every request is
 // checked by the Worker; hiding this page is not what protects the data.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
+import { ADDRESS_OPEN, NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
-import { api, ApiError } from "../api";
+import { api, ApiError, PHOTO_TIMEOUT_MS } from "../api";
 import { BrandMark } from "../BrandMark";
 import { OrderLines, PhotoPicker, Problem } from "../parts";
 import { copyPicture } from "../photo";
@@ -33,7 +33,7 @@ interface OrderList {
 export interface OrderDetail extends Omit<OrderSummary, "packs" | "confirmed"> {
   confirmedAt: string | null;
   detailsRemovedAt: string | null;
-  parcelPhoto: string | null;
+  orderPhoto: string | null;
   addressLine1: string;
   addressLine2: string;
   state: string;
@@ -308,7 +308,7 @@ function customerMessage(o: OrderDetail): string {
   const total = formatRupees(o.totalPaise);
   const items = o.lines.map((l) => `${l.quantity} x ${l.name} (${l.packLabel})`).join(", ");
   // WhatsApp turns the first link in a message into a preview with the picture.
-  const photo = o.parcelPhoto ? `\n\nPhoto of your order: ${location.origin}/parcel/${o.parcelPhoto}` : "";
+  const photo = o.orderPhoto ? `\n\nPhoto of your order: ${location.origin}/photo/${o.orderPhoto}` : "";
   switch (o.status) {
     case "pending":
       return o.confirmedAt
@@ -373,12 +373,13 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
     void run(() => api(`/api/admin/orders/${code}/remove-details`, { method: "POST", body: {} }), "Customer details removed.");
   };
   const savePhoto = async (photo: string) => {
+    if (!photo && !window.confirm("Remove this photo? A link you have already sent will stop working.")) return;
     setBusy(true);
     setProblem("");
     setSaved("");
     try {
       // Only the order is replaced: details typed above stay as they are.
-      setOrder(await api<OrderDetail>(`/api/admin/orders/${code}/photo`, { method: "PUT", body: { photo: photo.split(",")[1] ?? null } }));
+      setOrder(await api<OrderDetail>(`/api/admin/orders/${code}/photo`, { method: "PUT", body: { photo: photo.split(",")[1] ?? null }, timeout: PHOTO_TIMEOUT_MS }));
       setSaved(photo ? "Photo saved. Message on WhatsApp now includes it." : "Photo removed. Its link no longer works.");
     } catch (error) {
       if (!signedOut(error)) setProblem(reason(error));
@@ -388,7 +389,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   const copyPhoto = async () => {
     setProblem("");
     try {
-      await copyPicture(`/parcel/${order.parcelPhoto}.jpg`);
+      await copyPicture(`/photo/${order.orderPhoto}.jpg`);
       setSaved("Photo copied. Click in the WhatsApp chat and paste.");
     } catch {
       setProblem("This browser could not copy the photo. The link in the message still shows it.");
@@ -471,7 +472,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
                 <a className="btn btn-small" href={waLink(`91${order.phone}`, customerMessage(order))} target="_blank" rel="noopener">
                   Message on WhatsApp
                 </a>
-                {(order.status === "pending" || order.status === "paid" || order.status === "processing") && (
+                {ADDRESS_OPEN.includes(order.status) && (
                   <button type="button" className="ad-btn ad-remove" disabled={busy} onClick={() => setEditing(true)}>
                     Edit name, phone or address
                   </button>
@@ -513,15 +514,15 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
             </button>
           </form>
           {!order.detailsRemovedAt && (
-            <div className="ad-parcel">
+            <div className="ad-photo">
               <h3>Photo of the order (optional)</h3>
               <PhotoPicker
-                photo={order.parcelPhoto ? `/parcel/${order.parcelPhoto}.jpg` : ""}
+                photo={order.orderPhoto ? `/photo/${order.orderPhoto}.jpg` : ""}
                 hint="It goes into the WhatsApp message as a link, and shows on the customer's tracking page. Add it at any step; a new photo replaces the old one. Leave out the address label."
                 busy={busy}
                 onChange={(photo) => void savePhoto(photo)}
               />
-              {order.parcelPhoto && "ClipboardItem" in window && (
+              {order.orderPhoto && "ClipboardItem" in window && (
                 <button type="button" className="ad-btn" disabled={busy} onClick={() => void copyPhoto()}>
                   Copy photo to paste in WhatsApp
                 </button>

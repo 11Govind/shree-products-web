@@ -139,8 +139,8 @@ const notFound: Page = {
 };
 
 /** The photo itself. Anyone with the link can see it, so the link is long and random. */
-export async function parcelPhoto(env: Env, token: string): Promise<Response> {
-  const row = await env.DB.prepare("SELECT jpeg FROM parcel_photos WHERE token = ?1").bind(token).first<{ jpeg: string }>();
+export async function orderPhoto(env: Env, token: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT jpeg FROM order_photos WHERE token = ?1").bind(token).first<{ jpeg: string }>();
   if (!row) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   const response = photoResponse(row.jpeg, "private, max-age=3600");
   response.headers.set("x-robots-tag", "noindex");
@@ -164,9 +164,9 @@ async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
       .first<Stars>();
     return fruit(shop, url.origin, slug, reviews) ?? notFound;
   }
-  const token = /^\/parcel\/([0-9a-f]{32})$/.exec(path)?.[1];
-  if (token && (await env.DB.prepare("SELECT 1 FROM parcel_photos WHERE token = ?1").bind(token).first())) {
-    const picture = `${url.origin}/parcel/${token}.jpg`;
+  const token = /^\/photo\/([0-9a-f]{32})$/.exec(path)?.[1];
+  if (token && (await env.DB.prepare("SELECT 1 FROM order_photos WHERE token = ?1").bind(token).first())) {
+    const picture = `${url.origin}/photo/${token}.jpg`;
     return { status: 200, title: `Your order | ${BRAND}`, description: "A photo from us in Honnavar.", listed: false, data: [], picture, content: `<h1>Your order</h1><p><img src="${picture}" alt="Your order"></p>${contact}` };
   }
   return notFound;

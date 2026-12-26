@@ -5,7 +5,7 @@ import { cleanPhoto, decode, MAX_PHOTO_BYTES } from "./photo";
 const original = readFileSync("e2e/fixtures/small-with-location.jpg");
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
-describe("review photos", () => {
+describe("photos", () => {
   it("keeps the picture and removes the phone and the place it was taken", () => {
     expect(original.toString("latin1")).toContain("TestPhoneMaker");
     expect(original.toString("latin1")).toContain("Exif");

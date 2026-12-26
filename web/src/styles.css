@@ -284,8 +284,8 @@ h2 + .lede { margin-top: 10px; }
 .track .done { color: var(--ink); }
 .track .done::before { border-color: var(--leaf); background: var(--leaf); }
 .lost { margin-top: 28px; }
-.parcel-photo { width: 100%; max-width: 520px; margin-bottom: 20px; border-radius: 22px; background: var(--mist); }
-.panel .parcel-photo { margin-bottom: 0; }
+.order-photo { width: 100%; max-width: 520px; margin-bottom: 20px; border-radius: 22px; background: var(--mist); }
+.panel .order-photo { margin-bottom: 0; }
 .cancel, .review-form { display: grid; gap: 12px; justify-items: start; }
 .review-form { justify-items: stretch; padding-top: 16px; border-top: 1.5px solid var(--line); }
 .review-form .btn { justify-self: start; }

@@ -1,6 +1,6 @@
--- One optional photo of a packed parcel. The token is the secret part of the
+-- One optional photo of an order. The token is the secret part of the
 -- link sent to the customer; a new photo gets a new one.
-CREATE TABLE parcel_photos (
+CREATE TABLE order_photos (
   order_id   TEXT PRIMARY KEY REFERENCES orders(id),
   token      TEXT NOT NULL UNIQUE,
   jpeg       TEXT NOT NULL,
