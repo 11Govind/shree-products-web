@@ -51,26 +51,30 @@ function Fruits() {
         <LoadState />
       </div>
       <div className="tray">
-        {packs.map(({ product, variant }) => (
-          <article key={variant.sku} className={`tile ${fruitColour(product.slug)}${variant.inStock ? "" : " tile-out"}`} aria-label={product.name}>
-            <Link className="tile-photo" href={`/fruit/${product.slug}`} tabIndex={-1} aria-hidden="true">
-              <FruitPhoto slug={product.slug} sizes="(min-width: 860px) 24vw, 46vw" decorative />
-            </Link>
-            <h3>
-              <Link href={`/fruit/${product.slug}`}>
-                {product.name}
+        {packs.map(({ product, variant }) => {
+          // "Dried Banana (Sukeli)" goes on two lines, so every fruit takes the same height.
+          const [name, variety] = product.name.replace(")", "").split(" (");
+          return (
+            <article key={variant.sku} className={`tile ${fruitColour(product.slug)}${variant.inStock ? "" : " tile-out"}`} aria-label={product.name}>
+              <Link className="tile-photo" href={`/fruit/${product.slug}`} tabIndex={-1} aria-hidden="true">
+                <FruitPhoto slug={product.slug} sizes="(min-width: 860px) 24vw, 46vw" decorative />
               </Link>
-            </h3>
-            <KannadaName slug={product.slug} />
-            <p className="tile-price num">
-              <strong>{formatRupees(variant.pricePaise)}</strong> {variant.packLabel}
-            </p>
-            <p>
-              <SugarNote product={product} />
-            </p>
-            <Quantity product={product} variant={variant} />
-          </article>
-        ))}
+              <h3>
+                <Link href={`/fruit/${product.slug}`}>{name}</Link>
+              </h3>
+              <p className="kannada">
+                {variety} <KannadaName slug={product.slug} />
+              </p>
+              <p className="tile-price num">
+                <strong>{formatRupees(variant.pricePaise)}</strong> {variant.packLabel}
+              </p>
+              <p>
+                <SugarNote product={product} />
+              </p>
+              <Quantity product={product} variant={variant} />
+            </article>
+          );
+        })}
       </div>
     </section>
   );

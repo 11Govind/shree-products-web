@@ -4,7 +4,7 @@ import { ADDRESS_OPEN, type OrderStatus, type TrackStep } from "../../../shared/
 import { formatRupees } from "../../../shared/pricing";
 import { ApiError, cancelOrder, sendReview, trackOrder, type Tracking } from "../api";
 import { MESSAGES } from "../content";
-import { OrderCode, OrderLines, PhotoPicker, Problem, WhatsApp } from "../parts";
+import { CopyText, OrderLines, PhotoPicker, Problem, WhatsApp } from "../parts";
 import { usePageTitle } from "../router";
 
 const STEP_TEXT: Record<TrackStep, string> = {
@@ -106,7 +106,7 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
   const [title, text] = order.status === "pending" && found.confirmed ? AWAITING_PAYMENT : NOW[order.status];
   return (
     <section className="panel" aria-label="Order status">
-      <OrderCode code={order.code} />
+      <CopyText text={order.code} name="order number" />
       <div aria-live="polite">
         <h2>{title}</h2>
         <p>{text}</p>

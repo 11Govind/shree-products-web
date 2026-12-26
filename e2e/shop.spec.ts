@@ -139,7 +139,7 @@ test("UI-20 order from the home page to confirmation, then track it", async ({ p
 
   await expect(page).toHaveURL(/\/order\/SP-\d{4}-[A-Z2-9]{4}$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Asha.");
-  const code = (await page.locator(".order-code strong").textContent())!;
+  const code = (await page.locator(".copy-text strong").textContent())!;
   const wa = await page.getByRole("link", { name: "Send order on WhatsApp" }).getAttribute("href");
   const text = decodeURIComponent(wa!.split("?text=")[1]!);
   expect(wa).toContain("https://wa.me/917899257995?");
@@ -171,7 +171,7 @@ test("UI-21 losing the connection keeps the form, and trying again orders once",
   await expect(page.getByRole("alert")).toContainText("No connection");
   await page.unroute("**/api/orders");
   await page.getByRole("button", { name: /Place order/ }).click();
-  await expect(page.locator(".order-code strong")).toHaveText(first);
+  await expect(page.locator(".copy-text strong")).toHaveText(first);
 });
 
 test("UI-22 a lost reply, then leaving checkout and correcting the address, still makes one order", async ({ page }) => {
@@ -190,7 +190,7 @@ test("UI-22 a lost reply, then leaving checkout and correcting the address, stil
   await page.getByRole("link", { name: /Checkout/ }).click();
   await page.getByLabel("House, street").fill("2 Right Road");
   await page.getByRole("button", { name: /Place order/ }).click();
-  await expect(page.locator(".order-code strong")).toHaveText(first);
+  await expect(page.locator(".copy-text strong")).toHaveText(first);
   await expect(page.getByText("2 Right Road")).toBeVisible();
 
   // The next order is a new one.
@@ -200,7 +200,7 @@ test("UI-22 a lost reply, then leaving checkout and correcting the address, stil
   await expect(page.getByLabel("House, street")).toHaveValue(""); // forgotten once ordered
   await fillCheckout(page, "Correct Test", "9876500003");
   await page.getByRole("button", { name: /Place order/ }).click();
-  await expect(page.locator(".order-code strong")).not.toHaveText(first);
+  await expect(page.locator(".copy-text strong")).not.toHaveText(first);
 });
 
 test("UI-23 every page has its own title, and focus starts at its heading", async ({ page }) => {
@@ -513,14 +513,14 @@ test("UI-40 the order number can be copied, also where the browser does not allo
   await page.goto("/checkout");
   await fillCheckout(page, "Copy Test", "9876500010");
   await page.getByRole("button", { name: /Place order/ }).click();
-  const code = (await page.locator(".order-code strong").textContent())!;
+  const code = (await page.locator(".copy-text strong").textContent())!;
   const copy = page.getByRole("button", { name: "Copy order number" });
   await copy.click();
   await expect(page.getByRole("status")).toHaveText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
 
   // Clicking the number selects all of it, with nothing before or after.
-  await page.locator(".order-code strong").click();
+  await page.locator(".copy-text strong").click();
   expect(await page.evaluate(() => getSelection()!.toString())).toBe(code);
 
   const { order: o } = await (await order(request)).json();
@@ -617,16 +617,16 @@ test("UI-45 the owner adds an order photo, sends it on WhatsApp, and the custome
   await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByRole("status")).toHaveText("Photo saved. Message on WhatsApp now includes it.");
   await expect(page.getByLabel("Private note")).toHaveValue("typed first");
-  const link = /Photo of your order: (http\S+\/photo\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
+  const link = /Have a look at your order: (http\S+\/photo\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
   // A new order can have one too, and the owner can still type the UPI details at the end.
   const { order: fresh } = await (await order(request)).json();
   await page.goto(`/admin/orders/${fresh.code}`);
   await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByRole("status")).toContainText("Photo saved.");
-  expect(await message()).toMatch(/for payment\.\n\nPhoto of your order: \S+$/);
+  expect(await message()).toMatch(/for payment\.\n\nHave a look at your order: \S+$/);
   await page.getByRole("button", { name: "Confirm order" }).click();
   await expect(page.getByRole("status")).toContainText("Order confirmed.");
-  expect(await message()).toMatch(/\.\n\nPhoto of your order: \S+\n\nPlease pay by UPI to: $/);
+  expect(await message()).toContain(`The total is ₹480.\n\nPlease pay by UPI to: shreeproducts@dummy\nOr scan the code here: ${new URL(page.url()).origin}/pay/${fresh.code}/480\n\nHave a look at your order: `);
   await page.getByRole("button", { name: "Copy photo to paste in WhatsApp" }).click();
   await expect(page.getByRole("status")).toContainText("Photo copied.");
   expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain("image/png");
@@ -665,4 +665,20 @@ test("UI-46 a review photo has time to arrive over a slow connection", async ({ 
   await expect(page.getByRole("alert")).toHaveCount(0);
   arrive();
   await expect(page.locator(".review-form").getByRole("status")).toContainText("Thank you.");
+});
+
+test("UI-47 the payment page shows the amount, a code to scan and the UPI ID", async ({ page, request }) => {
+  const picture = await request.get("/pay/SP-1226-Q7Y9/200.png");
+  expect(picture.headers()["content-type"]).toBe("image/png");
+  for (const wrong of ["/pay/SP-1226-Q7Y9/0", "/pay/SP-1226-Q7Y9/0.png", "/pay/SP-1226-Q7Y9/1e3"]) expect((await request.get(wrong)).status(), wrong).toBe(404);
+  const html = await (await request.get("/pay/sp-1226-q7y9/1249.50")).text();
+  expect(html).toMatch(/property="og:image" content="[^"]*\/pay\/SP-1226-Q7Y9\/1249\.50\.png"/);
+
+  await page.goto("/pay/SP-1226-Q7Y9/200");
+  await expect(page.getByRole("heading", { name: "Pay ₹200 by UPI" })).toBeVisible();
+  await expect(page.getByText("This is only a test.")).toBeVisible();
+  await expect(page.getByText("shreeproducts@dummy")).toBeVisible();
+  await expect.poll(() => page.getByAltText(/Code to scan/).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(600);
+  expect(await page.locator(".pay-app").getAttribute("href")).toBe("upi://pay?pa=shreeproducts@dummy&pn=Shree%20Products&am=200.00&cu=INR&tn=SP-1226-Q7Y9");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

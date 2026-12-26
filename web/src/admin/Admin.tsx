@@ -2,6 +2,7 @@
 // checked by the Worker; hiding this page is not what protects the data.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ADDRESS_OPEN, NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
+import { payPath, UPI_ID } from "../../../shared/payment";
 import { formatRupees } from "../../../shared/pricing";
 import { api, ApiError, PHOTO_TIMEOUT_MS } from "../api";
 import { BrandMark } from "../BrandMark";
@@ -308,11 +309,11 @@ function customerMessage(o: OrderDetail): string {
   const total = formatRupees(o.totalPaise);
   const items = o.lines.map((l) => `${l.quantity} x ${l.name} (${l.packLabel})`).join(", ");
   // WhatsApp turns the first link in a message into a preview with the picture.
-  const photo = o.orderPhoto ? `\n\nPhoto of your order: ${location.origin}/photo/${o.orderPhoto}` : "";
+  const photo = o.orderPhoto ? `\n\nHave a look at your order: ${location.origin}/photo/${o.orderPhoto}` : "";
   switch (o.status) {
     case "pending":
       return o.confirmedAt
-        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}.${photo ? `${photo}\n\n` : " "}Please pay by UPI to: `
+        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}.\n\nPlease pay by UPI to: ${UPI_ID}\nOr scan the code here: ${location.origin}${payPath({ code: o.code, amountPaise: o.totalPaise })}${photo}`
         : `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.${photo}`;
     case "paid":
     case "processing":

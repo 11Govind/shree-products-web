@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react";
 import { AboutPage, PrivacyPage, RefundsPage, ShippingPage, TermsPage } from "./pages/Info";
 import { OrderPhotoPage } from "./pages/OrderPhoto";
+import { PayPage } from "./pages/Pay";
+import { readPayPath } from "../../shared/payment";
 import { rememberSource } from "./orderStorage";
 import { CartPage } from "./pages/Cart";
 import { CheckoutPage } from "./pages/Checkout";
@@ -34,6 +36,8 @@ function page(path: string) {
   if (order) return <ConfirmationPage key={order[1]} code={order[1]!} />;
   const photo = /^\/photo\/([0-9a-f]{32})$/.exec(path);
   if (photo) return <OrderPhotoPage key={photo[1]} token={photo[1]!} />;
+  const payment = readPayPath(path);
+  if (payment) return <PayPage payment={payment} />;
   return <NotFound />;
 }
 

@@ -238,8 +238,8 @@ export function OrderLines({ lines, children }: { lines: OrderLine[]; children?:
   );
 }
 
-/** The order number with a button that copies it. */
-export function OrderCode({ code }: { code: string }) {
+/** An order number or UPI ID, with a button that copies it. */
+export function CopyText({ text, name }: { text: string; name: string }) {
   const number = useRef<HTMLElement>(null);
   const [said, setSaid] = useState("");
   useEffect(() => {
@@ -249,7 +249,7 @@ export function OrderCode({ code }: { code: string }) {
   }, [said]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(text);
       setSaid("Copied");
     } catch {
       // Some in-app browsers do not allow copying: select it, ready to copy by hand.
@@ -258,12 +258,12 @@ export function OrderCode({ code }: { code: string }) {
     }
   };
   return (
-    <span className="order-code">
+    <span className="copy-text">
       <strong ref={number} className="num">
-        {code}
+        {text}
       </strong>
       <button type="button" className="btn btn-small btn-line" onClick={() => void copy()}>
-        Copy<span className="sr"> order number</span>
+        Copy<span className="sr"> {name}</span>
       </button>
       <span role="status">{said}</span>
     </span>
