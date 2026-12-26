@@ -286,7 +286,7 @@ h2 + .lede { margin-top: 10px; }
 .lost { margin-top: 28px; }
 .order-photo { width: 100%; max-width: 520px; margin-bottom: 20px; border-radius: 22px; background: var(--mist); }
 .panel .order-photo { margin-bottom: 0; }
-.pay-code { display: block; width: min(280px, 100%); height: auto; margin: 0 0 4px -16px; image-rendering: pixelated; }
+.pay-code { display: block; width: min(280px, 100%); height: auto; margin: 0 0 4px -16px; }
 .pay-done { margin-top: 24px; }
 .test-note { margin-block: 14px; padding: 12px 16px; border-radius: 14px; background: var(--sun); }
 .pay-app { margin-block: 8px 20px; }
