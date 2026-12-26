@@ -264,6 +264,7 @@ h2 + .lede { margin-top: 10px; }
 .suggest { display: grid; gap: 14px; }
 .suggest a { font-weight: 700; }
 .suggest li { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 14px; line-height: 1.35; }
+.suggest a { display: inline-block; padding-block: 4px; }
 .suggest .thumb { width: 64px; height: 64px; border-radius: var(--round-s); }
 .narrow .lede { margin-bottom: var(--block); }
 
