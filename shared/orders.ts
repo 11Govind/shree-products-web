@@ -75,12 +75,23 @@ export type CustomerField = keyof Customer;
 const clean = (value: unknown): string =>
   typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim() : "";
 
-/** Accepts "+91 98765 43210", "098765 43210" and "9876543210". */
-export function normalisePhone(value: unknown): string {
-  const digits = clean(value).replace(/\D/g, "");
-  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
-  return digits;
+/** Digits typed on an Indian-language keyboard, such as Kannada ೫೮೧, as 0 to 9. The Unicode blocks are 128 apart. */
+export const plainDigits = (text: string): string => text.replace(/(?=[\u0900-\u0d7f])\p{Nd}/gu, (d) => String((d.charCodeAt(0) - 0x966) % 0x80));
+
+/** Accepts "+91 98765 43210", "0091 98765 43210", "098765 43210" and "9876543210". */
+export const normalisePhone = (value: unknown): string =>
+  plainDigits(clean(value)).replace(/\D/g, "").replace(/^0*(?:91)?0*(?=[6-9]\d{9}$)/, "");
+
+/** Finds an order number however it was typed or pasted: "sp1226 q7y9", "Order number SP-1226-Q7Y9". */
+export function readOrderCode(value: unknown): string | null {
+  const found = /SP\W*(\d{4})\W*([A-Z0-9]{4})(?![A-Z0-9])/.exec(plainDigits(clean(value)).toUpperCase());
+  return found && `SP-${found[1]}-${found[2]}`;
+}
+
+/** What to call a customer: "Asha" for "Asha Rao", but the whole name for "K. S. Rao" or "Dr. Anand". */
+export function greetingName(name: string): string {
+  const first = name.split(" ")[0]!;
+  return /^(?:(?:\p{L}\.?){1,2}|(?:\p{L}\.)+|(?:mr|mrs|ms|miss|dr|prof|smt|shri|sri)\.?)$/iu.test(first) ? name : first;
 }
 
 export function checkCustomer(input: unknown): { customer: Customer; errors: Partial<Record<CustomerField, string>> } {
@@ -92,7 +103,7 @@ export function checkCustomer(input: unknown): { customer: Customer; errors: Par
     addressLine2: clean(raw.addressLine2),
     city: clean(raw.city),
     state: clean(raw.state),
-    pincode: clean(raw.pincode).replace(/\s/g, ""),
+    pincode: plainDigits(clean(raw.pincode)).replace(/\s/g, ""),
   };
   const errors: Partial<Record<CustomerField, string>> = {};
   if (customer.name.length < 1 || customer.name.length > 80) errors.name = "Please enter your name.";

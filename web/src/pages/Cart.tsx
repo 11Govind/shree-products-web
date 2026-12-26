@@ -95,7 +95,7 @@ export function CartPage() {
             <>
               <Totals quote={quote} />
               <Link className="btn btn-wide" href="/checkout">
-                Checkout, {formatRupees(quote.totalPaise)}
+                {`Checkout, ${formatRupees(quote.totalPaise)}`}
               </Link>
               <p className="muted">Nothing to pay now. We confirm on WhatsApp, then you pay by UPI.</p>
             </>

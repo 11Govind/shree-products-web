@@ -7,7 +7,7 @@ import { reason, type OrderDetail, type SignedOut } from "./Admin";
 
 const FIELDS: Array<[CustomerField, label: string, max: number]> = [
   ["name", "Name", 80],
-  ["phone", "Mobile number", 16],
+  ["phone", "Mobile number", 24],
   ["addressLine1", "House, street", 200],
   ["addressLine2", "Area, landmark", 200],
   ["city", "Town or city", 80],

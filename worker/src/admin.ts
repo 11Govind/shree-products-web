@@ -1,7 +1,7 @@
 // The admin back office API. One owner password (a Worker secret), a session
 // cookie the page's scripts cannot read, and a log line for every change.
 
-import { ADDRESS_OPEN, canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
+import { ADDRESS_OPEN, canMove, checkCustomer, isOrderStatus, normalisePhone, ORDER_STATUSES, readOrderCode, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
 import { cleanPhoto, MAX_PHOTO_BODY, photoResponse } from "./photo";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
@@ -83,7 +83,9 @@ const text = (value: unknown, max: number): string | undefined =>
 export async function listOrders(request: Request, env: Env): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const status = params.get("status");
-  const search = (params.get("q") ?? "").trim().slice(0, 60);
+  const typed = (params.get("q") ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  // An order number or phone number is found however it was copied, such as "+91 98765 43210".
+  const search = readOrderCode(typed) ?? (/^[\d\s+()-]{4,}$/.test(typed) ? normalisePhone(typed) : typed);
   const page = Math.max(1, Math.trunc(Number(params.get("page") ?? "1")) || 1);
 
   const where: string[] = [];
@@ -366,7 +368,7 @@ const EXPORT_BATCH = 1000;
 const EXPORT_BATCHES = 40; // the free plan allows 50 database calls per request
 
 export async function exportOrders(_request: Request, env: Env): Promise<Response> {
-  const head = ["Order", "Placed (UTC)", "Status", "Name", "Phone", "Address 1", "Address 2", "City", "State", "PIN code", "Items", "Subtotal", "Delivery", "Total", "Payment reference", "Tracking number"];
+  const head = ["Order", "Placed (India time)", "Status", "Name", "Phone", "Address 1", "Address 2", "City", "State", "PIN code", "Items", "Subtotal", "Delivery", "Total", "Payment reference", "Tracking number"];
   const lines = [head.map(csvCell).join(",")];
   let before = Number.MAX_SAFE_INTEGER;
   for (let batch = 0; ; batch++) {
@@ -375,7 +377,7 @@ export async function exportOrders(_request: Request, env: Env): Promise<Respons
       break;
     }
     const { results } = await env.DB.prepare(
-      `SELECT o.rowid AS row, o.code, o.created_at, o.status, o.customer_name, o.phone, o.address_line1, o.address_line2, o.city, o.state, o.pincode,
+      `SELECT o.rowid AS row, o.code, strftime('%Y-%m-%d %H:%M', o.created_at, '+330 minutes') AS placed, o.status, o.customer_name, o.phone, o.address_line1, o.address_line2, o.city, o.state, o.pincode,
               (SELECT group_concat(quantity || ' x ' || product_name || ' ' || pack_label, '; ') FROM order_items WHERE order_id = o.id) AS items,
               o.subtotal_paise / 100.0 AS subtotal, o.delivery_paise / 100.0 AS delivery, o.total_paise / 100.0 AS total,
               o.payment_reference, o.tracking_number

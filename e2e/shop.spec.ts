@@ -697,3 +697,62 @@ test("UI-47 the payment page works only while the order waits for that amount", 
   await expect(page.getByRole("heading", { name: "Please don't pay here" })).toBeVisible();
   await expect(page.getByText("shreeproducts@dummy")).toHaveCount(0);
 });
+
+/** What Google Translate does: every piece of text is replaced by its own copy. */
+const translatePage = (page: Page) =>
+  page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    while (walker.nextNode()) if (!/SCRIPT|STYLE/.test(walker.currentNode.parentElement!.tagName)) texts.push(walker.currentNode as Text);
+    for (const text of texts) {
+      const copy = document.createElement("font");
+      copy.textContent = text.data;
+      text.replaceWith(copy);
+    }
+  });
+
+test("UI-48 numbers and prices stay right on a page translated by Google", async ({ page }) => {
+  await page.goto("/");
+  await add(page, "Papaya").click();
+  await translatePage(page);
+  await page.getByRole("button", { name: "One more pack of Papaya" }).click();
+  await expect(page.locator(".orderbar")).toContainText("2 packs, ₹380");
+  await expect(page.locator(".bar .btn")).toContainText("2");
+  await page.goto("/fruit/dried-papaya");
+  await translatePage(page);
+  await page.getByRole("button", { name: "One more pack of Papaya" }).click();
+  await expect(page.locator(".with-delivery")).toContainText("Your order: 3 packs, ₹530");
+  await expect(page.locator(".with-delivery")).toContainText("One more pack and delivery is free.");
+  await page.goto("/cart");
+  await translatePage(page);
+  await page.getByRole("button", { name: "One more pack of Papaya" }).click();
+  await expect(page.locator(".totals")).toContainText("Subtotal, 4 packs");
+  await expect(page.locator(".panel .btn")).toHaveText("Checkout, ₹600");
+  await expect(page.locator(".meter")).toContainText("Delivery is free on this order.");
+});
+
+test("UI-49 a page that cannot be shown says so instead of staying empty", async ({ page }) => {
+  await page.route("**/assets/Admin-*.js", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Please open this page again." })).toBeVisible();
+  await page.unroute("**/assets/Admin-*.js");
+  await page.getByRole("button", { name: "Open again" }).click();
+  await expect(page.getByLabel("Password")).toBeVisible();
+});
+
+test("UI-50 saving one price keeps the others the owner has typed", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Prices and stock" }).click();
+  const [pineapple, papaya] = ["Dried Pineapple", "Dried Papaya"].map((name) => page.getByLabel(`Price of ${name} in rupees`));
+  const save = (name: string) => page.locator(".ad-packs li").filter({ hasText: name }).getByRole("button", { name: "Save price" });
+  await papaya!.fill("155");
+  await pineapple!.fill("165");
+  await save("Dried Pineapple").click();
+  await expect(page.getByRole("status")).toHaveText("Dried Pineapple now costs ₹165.");
+  await expect(papaya!).toHaveValue("155");
+  await pineapple!.fill("160");
+  await save("Dried Pineapple").click();
+  await expect(page.getByRole("status")).toHaveText("Dried Pineapple now costs ₹160.");
+});

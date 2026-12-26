@@ -252,3 +252,17 @@ test("PAR-01 an order photo has a private link that stops working when it is rep
   expect((await request.get(`/photo/${third}.jpg`)).status()).toBe(404);
   expect((await put(photo)).status()).toBe(409);
 });
+
+test("ADM-25 the owner finds an order by a phone or order number copied from WhatsApp", async ({ request }) => {
+  const headers = await signIn(request);
+  const phone = "9812345678";
+  const { order: o } = await (await order(request, { customer: { ...customer, phone } })).json();
+  for (const q of [phone, "+91 98123 45678", "098123 45678", o.code.toLowerCase(), `Order number ${o.code}`, o.code.replaceAll("-", "")]) {
+    const found = await (await request.get(`/api/admin/orders?q=${encodeURIComponent(q)}`, { headers })).json();
+    expect(found.orders.map((x: { code: string }) => x.code), q).toContain(o.code);
+    expect(found.matching, q).toBeLessThan(5);
+  }
+  const csv = await (await request.get("/api/admin/orders.csv", { headers })).text();
+  const inIndia = new Date(Date.parse(o.createdAt) + 330 * 60_000).toISOString().slice(0, 16).replace("T", " ");
+  expect(csv).toContain(`"${o.code}","${inIndia}"`);
+});

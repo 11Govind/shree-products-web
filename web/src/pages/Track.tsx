@@ -67,7 +67,7 @@ export function TrackPage({ code: given }: { code?: string }) {
                 autoCapitalize="characters"
                 autoComplete="off"
                 required
-                maxLength={20}
+                maxLength={40}
               />
               <p id="t-code-help" className="hint">
                 It looks like SP-1225-ABCD.
@@ -75,7 +75,7 @@ export function TrackPage({ code: given }: { code?: string }) {
             </div>
             <div className="field">
               <label htmlFor="t-phone">Mobile number used for the order</label>
-              <input id="t-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel-national" required maxLength={16} />
+              <input id="t-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel-national" required maxLength={24} />
             </div>
             <Problem>{problem}</Problem>
             <button type="submit" className="btn" disabled={busy}>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BRAND } from "../../../shared/facts";
-import { whatsappOrderText } from "../../../shared/orders";
+import { greetingName, whatsappOrderText } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { loadLastOrder, type LastOrder } from "../orderStorage";
 import { CopyText, OrderLines, WhatsApp } from "../parts";
@@ -16,7 +16,7 @@ function ThankYou({ receipt, customer }: LastOrder) {
   usePageTitle(`Order ${receipt.code} | ${BRAND}`);
   return (
     <main className="page wrap">
-      <h1>Thank you, {customer.name.split(" ")[0]}.</h1>
+      <h1>Thank you, {greetingName(customer.name)}.</h1>
       <p className="lede">Your order is placed. Send it to us on WhatsApp too, so we can confirm it quickly.</p>
       <p className="order-number">
         Order number <CopyText text={receipt.code} name="order number" />

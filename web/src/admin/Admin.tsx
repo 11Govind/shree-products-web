@@ -1,7 +1,7 @@
 // The back office: orders and packs, for the owner only. Every request is
 // checked by the Worker; hiding this page is not what protects the data.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ADDRESS_OPEN, NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
+import { ADDRESS_OPEN, greetingName, NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
 import { payPath, UPI_ID } from "../../../shared/payment";
 import { formatRupees } from "../../../shared/pricing";
 import { api, ApiError, PHOTO_TIMEOUT_MS } from "../api";
@@ -305,7 +305,7 @@ const RANK: Partial<Record<OrderStatus, number>> = { pending: 0, paid: 1, proces
 
 /** A ready-written WhatsApp message for where the order is now. */
 function customerMessage(o: OrderDetail): string {
-  const hello = `Hello ${o.name.split(" ")[0]}, this is Shree Products.`;
+  const hello = `Hello ${greetingName(o.name)}, this is Shree Products.`;
   const total = formatRupees(o.totalPaise);
   const items = o.lines.map((l) => `${l.quantity} x ${l.name} (${l.packLabel})`).join(", ");
   // WhatsApp turns the first link in a message into a preview with the picture.
@@ -560,13 +560,14 @@ function Packs({ signedOut }: { signedOut: SignedOut }) {
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
 
-  const show = useCallback(({ variants, changes }: PackList) => {
+  /** `savedPrice` is the pack whose price was just saved. A price typed for any other pack stays. */
+  const show = useCallback(({ variants, changes }: PackList, savedPrice = "") => {
     setPacks(variants);
     setChanges(changes);
-    setPrices(Object.fromEntries(variants.map((v) => [v.sku, String(v.pricePaise / 100)])));
+    setPrices((typed) => Object.fromEntries(variants.map((v) => [v.sku, (v.sku !== savedPrice && typed[v.sku]) || String(v.pricePaise / 100)])));
   }, []);
   useEffect(() => {
-    api<PackList>("/api/admin/variants").then(show, (error: unknown) => {
+    api<PackList>("/api/admin/variants").then((list) => show(list), (error: unknown) => {
       if (!signedOut(error)) setProblem(reason(error));
     });
   }, [show, signedOut]);
@@ -575,7 +576,7 @@ function Packs({ signedOut }: { signedOut: SignedOut }) {
     setProblem("");
     setMessage("");
     try {
-      show(await api(`/api/admin/variants/${pack.sku}`, { method: "PATCH", body }));
+      show(await api(`/api/admin/variants/${pack.sku}`, { method: "PATCH", body }), body.pricePaise === undefined ? "" : pack.sku);
       setMessage(done);
     } catch (error) {
       if (!signedOut(error)) setProblem(reason(error));

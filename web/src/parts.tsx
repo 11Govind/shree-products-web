@@ -1,4 +1,8 @@
 // Pieces used on more than one page.
+//
+// Google Translate replaces the text on a page with its own. Text that changes
+// while a page is open must therefore be one string, or have a key, or the old
+// number stays on the screen.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ADDRESS, BRAND, FSSAI, INSTAGRAM, KANNADA, MAKER, PHONE_DISPLAY, sugarNote, WHATSAPP } from "../../shared/facts";
 import type { Pack, Product } from "../../shared/catalogue";
@@ -227,9 +231,7 @@ export function OrderLines({ lines, children }: { lines: OrderLine[]; children?:
     <ul className="summary-lines">
       {lines.map((line) => (
         <li key={line.sku}>
-          <span>
-            {line.quantity} × {line.name}, {line.packLabel}
-          </span>
+          <span>{`${line.quantity} × ${line.name}, ${line.packLabel}`}</span>
           <span className="num">{formatRupees(line.unitPricePaise * line.quantity)}</span>
         </li>
       ))}
@@ -316,7 +318,7 @@ export function Totals({ quote }: { quote: Quote }) {
   return (
     <dl className="totals">
       <div>
-        <dt>Subtotal, {packCount(quote.packs)}</dt>
+        <dt>{`Subtotal, ${packCount(quote.packs)}`}</dt>
         <dd className="num">{formatRupees(quote.subtotalPaise)}</dd>
       </div>
       <div>
@@ -408,7 +410,7 @@ export function Header({ path }: { path: string }) {
           <Link className="btn btn-sun btn-small" href="/cart">
             Cart
             {n > 0 && (
-              <span className="num">
+              <span key={n} className="num">
                 {" "}
                 ({n}
                 <span className="sr"> {n === 1 ? "pack" : "packs"}</span>)
@@ -434,9 +436,7 @@ export function OrderBar() {
     <section className="orderbar" aria-label="Your order so far">
       <div className="orderbar-inner">
         <p className="num" aria-live="polite">
-          <strong>
-            {packCount(quote.packs)}, {formatRupees(quote.totalPaise)}
-          </strong>{" "}
+          <strong>{`${packCount(quote.packs)}, ${formatRupees(quote.totalPaise)}`}</strong>{" "}
           <span>{quote.delivery.kind === "free" ? "with free delivery" : "with delivery"}</span>
         </p>
         <Link href="/cart" className="btn btn-sun btn-small">

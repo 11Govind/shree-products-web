@@ -71,10 +71,8 @@ function WithDelivery({ variant }: Pack) {
   if ((cart[variant.sku] ?? 0) > 0) {
     return (
       <p className="with-delivery" aria-live="polite">
-        <strong className="num">
-          Your order: {packCount(quote.packs)}, {formatRupees(quote.totalPaise)}
-        </strong>{" "}
-        {quote.delivery.kind === "free" ? "with free delivery." : "with delivery."} {quote.nudge}
+        <strong className="num">{`Your order: ${packCount(quote.packs)}, ${formatRupees(quote.totalPaise)}`}</strong>{" "}
+        <span>{`${quote.delivery.kind === "free" ? "with free delivery." : "with delivery."} ${quote.nudge}`}</span>
       </p>
     );
   }
