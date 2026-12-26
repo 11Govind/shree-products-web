@@ -511,6 +511,8 @@ test("UI-38 a visit is counted once per step, and not when the browser says do n
 
 test("UI-39 the last control on a page is not hidden behind the order bar", async ({ page }) => {
   await add(page, "Banana").click();
+  // The shop first moves the focus to the button that replaces the one just used.
+  await expect(page.getByRole("button", { name: "One more pack of Banana" })).toBeFocused();
   for (const name of ["Terms", "Privacy"]) {
     const link = page.getByRole("navigation", { name: "Help and policies" }).getByRole("link", { name });
     await link.focus();
