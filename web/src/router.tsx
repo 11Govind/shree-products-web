@@ -7,11 +7,14 @@ const CHANGED = "shree:navigate";
 // It is kept here and not in the address: with a #section in the address, the
 // browser jumps to it on Back instead of returning to where the visitor was.
 let section = location.hash.slice(1);
+/** True until the section the page was opened with has been shown. */
+let opening = section !== "";
 if (section) history.replaceState(null, "", location.pathname + location.search);
 
 export function navigate(to: string, replace = false): void {
   const [path = "/", asked = ""] = to.split("#");
   section = asked;
+  opening = false;
   if (!(asked && path === location.pathname)) {
     if (replace) history.replaceState(null, "", path);
     else history.pushState(null, "", path);
@@ -52,19 +55,28 @@ function scrollToSection(behavior: ScrollBehavior = "auto"): void {
 
 /**
  * Goes to the section in the address a page was opened with, such as
- * "/#questions". Safari moves back to the top while a page is still loading,
- * so this goes there again once it has loaded, unless the visitor has moved.
+ * "/#questions", and keeps it in place until a second after everything has
+ * loaded: Safari jumps back to the top at a moment of its own choosing. Stops
+ * as soon as the visitor moves.
  */
 export function useOpenedSection(ready: boolean): void {
   useEffect(() => {
     if (!ready || !section) return;
-    if (document.readyState === "complete") return scrollToSection();
-    scrollToSection("instant");
+    if (!opening) return scrollToSection();
     const stop = new AbortController();
-    const again = () => requestAnimationFrame(() => stop.signal.aborted || scrollToSection("instant"));
-    window.addEventListener("load", again, { once: true, signal: stop.signal });
-    for (const moved of ["wheel", "touchstart", "keydown"]) window.addEventListener(moved, () => stop.abort(), { once: true, passive: true, signal: stop.signal });
-    return () => stop.abort();
+    let loaded = 0;
+    const hold = () => {
+      scrollToSection("instant");
+      if (document.readyState === "complete" && ++loaded > 10) stop.abort();
+    };
+    hold();
+    const timer = setInterval(hold, 100);
+    stop.signal.addEventListener("abort", () => {
+      clearInterval(timer);
+      opening = false;
+    });
+    for (const moved of ["wheel", "touchstart", "pointerdown", "keydown"]) window.addEventListener(moved, () => stop.abort(), { passive: true, signal: stop.signal });
+    return () => clearInterval(timer);
   }, [ready]);
 }
 

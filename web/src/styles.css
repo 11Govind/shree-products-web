@@ -355,7 +355,7 @@ h2 + .lede { margin-top: 10px; }
 }
 @media (width >= 560px) { .field-pair, .bulk-form { grid-template-columns: 1fr 1fr; } .bulk-form .btn { grid-column: 1 / -1; justify-self: start; } }
 @media (width >= 700px) {
-  .points { grid-template-columns: repeat(3, 1fr); gap: 32px; padding-block: 38px; }
+  .points { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 32px; padding-block: 38px; }
   .soon-list, .others ul { grid-template-columns: repeat(3, 1fr); gap: 32px; }
 }
 @media (width >= 860px) {

@@ -292,6 +292,21 @@ test("UI-43 a link straight to a section opens there, every time", async ({ page
   }
 });
 
+test("UI-51 a section link still opens in place when the browser jumps to the top late, as Safari does", async ({ page }) => {
+  await page.addInitScript(() => addEventListener("load", () => [30, 150, 400].forEach((ms) => setTimeout(() => scrollTo({ top: 0, behavior: "instant" }), ms))));
+  const heading = page.getByRole("heading", { name: "Questions people ask us" });
+  await page.goto("/#questions");
+  await page.waitForTimeout(1500);
+  await expect(heading).toBeInViewport();
+  // A visitor who scrolls away is left alone.
+  await page.goto("/cart");
+  await page.goto("/#questions", { waitUntil: "commit" });
+  await expect(heading).toBeInViewport();
+  await page.mouse.wheel(0, -100_000);
+  await page.waitForTimeout(1500);
+  await expect(heading).not.toBeInViewport();
+});
+
 test("UI-28 fast clicks are all counted while a second tab is open", async ({ page, context }) => {
   const other = await context.newPage();
   await other.goto("/");
