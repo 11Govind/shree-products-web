@@ -81,8 +81,8 @@ for (const [name, width] of [["phone", 390], ["desktop", 1280]] as const) {
     }
     await page.getByLabel("Password").fill(ADMIN_PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-    for (const path of ["/admin", `/admin/orders/${o.code}`, "/admin/packs", "/admin/reviews", "/admin/numbers"]) {
+    await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+    for (const path of ["/admin", "/admin/orders", `/admin/orders/${o.code}`, `/admin/orders/${o.code}/label`, `/admin/orders/${o.code}/bill`, "/admin/packs", "/admin/reviews", "/admin/analytics"]) {
       await page.goto(path);
       await expect(page.locator("h1")).toBeVisible();
       await check(path);
@@ -150,10 +150,10 @@ test("LAY-03 a very long name and address do not widen any page", async ({ page,
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator("tbody tr").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/admin");
+    await page.goto("/admin/orders");
     await expect(page.locator("tbody tr").first()).toBeVisible();
     expect(await wider(page), `orders ${width}`).toBeLessThanOrEqual(0);
     await page.goto(`/admin/orders/${o.code}`);

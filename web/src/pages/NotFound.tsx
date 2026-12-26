@@ -1,5 +1,6 @@
 import { BRAND } from "../../../shared/facts";
-import { Link, usePageTitle } from "../router";
+import { Link } from "../router";
+import { usePageTitle } from "../head";
 
 export function NotFound() {
   usePageTitle(`Page not found | ${BRAND}`);

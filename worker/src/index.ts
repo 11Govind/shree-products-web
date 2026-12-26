@@ -4,6 +4,7 @@
 
 import { readPayPath } from "../../shared/payment";
 import * as admin from "./admin";
+import * as reports from "./reports";
 import { listProducts } from "./catalogue";
 import { countEvent } from "./counts";
 import { HttpError, json, type Env } from "./http";
@@ -47,7 +48,8 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/count$/, { POST: countEvent }],
   [/^\/api\/admin\/login$/, { POST: admin.login }],
   [/^\/api\/admin\/logout$/, { POST: admin.logout }],
-  [/^\/api\/admin\/session$/, { GET: admin.guard(async () => json({ ok: true })) }],
+  [/^\/api\/admin\/session$/, { GET: admin.guard(reports.waiting) }],
+  [/^\/api\/admin\/today$/, { GET: admin.guard(reports.today) }],
   [/^\/api\/admin\/orders$/, { GET: admin.guard(admin.listOrders) }],
   [/^\/api\/admin\/orders\.csv$/, { GET: admin.guard(admin.exportOrders) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})$/, { GET: admin.guard(admin.getOrder), PATCH: admin.guard(admin.editOrder) }],
@@ -58,7 +60,7 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/remove-details$/, { POST: admin.guard(admin.removeDetails) }],
   [/^\/api\/admin\/reviews$/, { GET: admin.guard(admin.listAllReviews) }],
   [/^\/api\/admin\/reviews\/([0-9a-f-]{36})$/, { PATCH: admin.guard(admin.moderateReview) }],
-  [/^\/api\/admin\/numbers$/, { GET: admin.guard(admin.getNumbers) }],
+  [/^\/api\/admin\/analytics$/, { GET: admin.guard(reports.analytics) }],
   [/^\/api\/admin\/variants$/, { GET: admin.guard(admin.listVariants) }],
   [/^\/api\/admin\/variants\/([a-z0-9-]{1,40})$/, { PATCH: admin.guard(admin.editVariant) }],
 ];

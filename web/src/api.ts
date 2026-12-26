@@ -5,7 +5,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    readonly fields: Partial<Record<CustomerField, string>> = {},
+    readonly fields: Partial<Record<CustomerField | "paymentReference", string>> = {},
   ) {
     super(message);
   }
@@ -47,7 +47,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     clearTimeout(timer);
     options.signal?.removeEventListener("abort", stop);
   }
-  const data = parse(text) as (T & { error?: string; fields?: Partial<Record<CustomerField, string>> }) | null;
+  const data = parse(text) as (T & { error?: string; fields?: ApiError["fields"] }) | null;
   if (!res.ok || data === null) throw new ApiError(res.status, data?.error ?? "Something went wrong. Please try again.", data?.fields);
   return data;
 }

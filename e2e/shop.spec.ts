@@ -358,24 +358,34 @@ test("UI-28 fast clicks are all counted while a second tab is open", async ({ pa
   }
 });
 
-test("UI-29 one of each can be cancelled, and packs chosen before it stay", async ({ page }) => {
+test("UI-29 the discovery pack never adds a fruit twice, and undoing it keeps what the customer chose", async ({ page }) => {
+  const bar = page.locator(".orderbar");
+  const box = page.locator(".discovery");
+  const undo = box.getByRole("button", { name: "Undo adding the discovery pack" });
   await add(page, "Banana").click();
   await more(page, "Banana").click();
-  await page.getByRole("button", { name: /Add one of each/ }).click();
-  await expect(page.locator(".orderbar")).toContainText("5 packs");
-  const cancel = page.getByRole("button", { name: "Cancel one of each" });
-  await expect(cancel).toBeFocused();
-  await cancel.click();
-  await expect(page.locator(".orderbar")).toContainText("2 packs, ₹320");
-  await expect(page.getByRole("button", { name: /Add one of each/ })).toBeFocused();
+  await expect(box).toContainText("Banana is in your cart already.");
+  await box.getByRole("button", { name: "Add Pineapple, Papaya and Chikku, ₹410" }).click();
+  await expect(bar).toContainText("5 packs");
+  await expect(undo).toBeFocused();
+  await page.reload(); // also after a refresh
+  await undo.click();
+  await expect(bar).toContainText("2 packs, ₹320");
 
-  // After a refresh it still works, taking one of every fruit out.
-  await less(page, "Banana").click();
-  await less(page, "Banana").click();
-  await page.getByRole("button", { name: /Add one of each/ }).click();
-  await page.reload();
-  await page.getByRole("button", { name: "Cancel one of each" }).click();
-  await expect(page.locator(".orderbar")).toHaveCount(0);
+  // A fruit taken out and chosen again by hand is the customer's own.
+  await box.getByRole("button", { name: /^Add Pineapple/ }).click();
+  await less(page, "Pineapple").click();
+  await add(page, "Pineapple").click();
+  await undo.click();
+  await expect(bar).toContainText("3 packs, ₹480");
+
+  // Four fruits chosen one by one: nothing to undo, so nothing that could empty the cart.
+  await add(page, "Papaya").click();
+  await add(page, "Chikku").click();
+  await expect(box).toContainText("All four fruits are in your cart.");
+  await expect(undo).toHaveCount(0);
+  await box.getByRole("link", { name: "View cart" }).click();
+  await expect(page.getByRole("heading", { name: "Your cart" })).toBeVisible();
 });
 
 test("UI-30 cancel an order from the tracking page", async ({ page, request }) => {
@@ -440,6 +450,8 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await page.getByRole("link", { name: "Reviews" }).click();
   const card = page.locator(".ad-reviews > li").filter({ hasText: "Sweet test review" });
   await card.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(card).toHaveCount(0); // it no longer waits
+  await page.getByRole("button", { name: /^All/ }).click();
   await expect(card).toContainText("Shown in the shop");
   await page.goto("/fruit/dried-papaya");
   await expect(page.getByText("Sweet test review")).toBeVisible();
@@ -610,7 +622,7 @@ test("UI-41 a tracking page left open cannot cancel an order that is being packe
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await page.goto(`/admin/orders/${o.code}`);
   await expect(page.getByRole("button", { name: "Mark as shipped" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
@@ -636,7 +648,7 @@ test("UI-44 the owner turns a fruit off and on, and the shop follows", async ({ 
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("link", { name: "Prices and stock" }).click();
+  await page.getByRole("link", { name: /stock$/i }).click();
   const toggle = page.getByRole("switch", { name: "Dried Pineapple in stock" });
   await expect(toggle).toBeChecked();
   await toggle.click();
@@ -647,12 +659,20 @@ test("UI-44 the owner turns a fruit off and on, and the shop follows", async ({ 
     await page.goto("/");
     await expect(fruit(page, "Dried Pineapple")).toContainText("Out of stock");
     await expect(add(page, "Pineapple")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Four Fruit Discovery Pack" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Three Fruit Discovery Pack" })).toBeVisible();
+    await expect(page.locator(".discovery")).toContainText("Pineapple is out of stock now, so not included.");
+    await page.getByRole("button", { name: "Add one of each" }).click();
+    await expect(page.locator(".orderbar")).toContainText("3 packs, ₹450"); // 370 and 80 for delivery
     await page.goto("/fruit/dried-pineapple");
     await expect(page.getByText("Out of stock", { exact: true })).toBeVisible();
   } finally {
     await page.goto("/admin/packs");
     await toggle.click();
+    await expect(toggle).toBeChecked();
+    // A slip of the finger can be taken back at once.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(toggle).not.toBeChecked();
+    await page.getByRole("button", { name: "Undo" }).click();
     await expect(toggle).toBeChecked();
   }
   await page.goto("/");
@@ -667,7 +687,7 @@ test("UI-45 the owner adds an order photo, sends it on WhatsApp, and the custome
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await page.goto(`/admin/orders/${o.code}`);
   const message = async () => new URL((await page.getByRole("link", { name: "Message on WhatsApp" }).getAttribute("href"))!).searchParams.get("text");
   expect(await message()).toBe(`Hello Test, this is Shree Products. Order ${o.code} has been sent by India Post.`); // the photo is optional
@@ -799,11 +819,11 @@ test("UI-49 a page that cannot be shown says so instead of staying empty", async
   await expect(page.getByLabel("Password")).toBeVisible();
 });
 
-test("UI-50 saving one price keeps the others the owner has typed", async ({ page }) => {
+test("UI-50 saving one price keeps the others the owner has typed", async ({ page, request }) => {
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("link", { name: "Prices and stock" }).click();
+  await page.getByRole("link", { name: /stock$/i }).click();
   const [pineapple, papaya] = ["Dried Pineapple", "Dried Papaya"].map((name) => page.getByLabel(`Price of ${name} in rupees`));
   const save = (name: string) => page.locator(".ad-packs li").filter({ hasText: name }).getByRole("button", { name: "Save price" });
   await papaya!.fill("155");
@@ -814,4 +834,60 @@ test("UI-50 saving one price keeps the others the owner has typed", async ({ pag
   await pineapple!.fill("160");
   await save("Dried Pineapple").click();
   await expect(page.getByRole("status")).toHaveText("Dried Pineapple now costs ₹160.");
+  // A price changed in another window is not put back.
+  const headers = await signIn(request);
+  const papayaPrice = (pricePaise: number) => request.patch("/api/admin/variants/papaya-100g", { headers, data: { pricePaise } });
+  await page.reload();
+  await expect(papaya!).toHaveValue("150");
+  await papayaPrice(15500);
+  await pineapple!.fill("161");
+  await save("Dried Pineapple").click();
+  await expect(papaya!).toHaveValue("155");
+  await papayaPrice(15000);
+  await pineapple!.fill("160");
+  await save("Dried Pineapple").click();
+  await expect(papaya!).toHaveValue("150");
+  // 160 typed as 1600 is asked about, and nothing is saved on "Cancel".
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await pineapple!.fill("1600");
+  await save("Dried Pineapple").click();
+  expect(asked).toBe("Change Dried Pineapple from ₹160 to ₹1,600?");
+  await page.reload();
+  await expect(pineapple!).toHaveValue("160");
+});
+
+test("UI-53 title, description and link preview follow the visitor from page to page", async ({ page }) => {
+  const head = () =>
+    page.evaluate(() => ({
+      title: document.title,
+      description: document.querySelector<HTMLMetaElement>('meta[name="description"]')?.content,
+      og: ["og:title", "og:description", "og:url", "og:image"].map((p) => [...document.querySelectorAll<HTMLMetaElement>(`meta[property="${p}"]`)].map((m) => m.content).join("|")),
+      robots: document.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content,
+      data: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => (JSON.parse(s.textContent!) as { "@type": string })["@type"]),
+    }));
+  await page.goto("/");
+  await page.getByRole("link", { name: "Dried Papaya" }).first().click();
+  for (const path of ["/fruit/dried-papaya", "/cart", "/track", "/"]) {
+    if (path === "/cart") await page.getByRole("link", { name: /^Cart/ }).click();
+    if (path === "/track") await page.getByRole("main").getByRole("link", { name: "Track your order" }).click();
+    if (path === "/") await page.getByRole("link", { name: "Shree Phalamruta" }).first().click();
+    await expect.poll(async () => (await head()).og[2]).toMatch(new RegExp(`${path}$`));
+    const moved = await head();
+    await page.reload();
+    expect(moved, path).toEqual(await head()); // the same as when the page is opened directly
+  }
+});
+
+test("UI-54 an empty cart offers the fruits, and the keyboard is never left behind", async ({ page }) => {
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty." })).toBeVisible();
+  await page.getByRole("button", { name: "Add Papaya" }).click();
+  await expect(more(page, "Papaya")).toBeFocused();
+  await expect(page.locator(".totals-total")).toContainText("₹230");
+  await page.getByRole("button", { name: "Remove Papaya" }).click();
+  await expect(page.getByRole("heading", { name: "Your cart is empty." })).toBeFocused();
 });

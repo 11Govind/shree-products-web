@@ -1,9 +1,11 @@
 import { useEffect } from "react";
+import { deliveryRule } from "../../../shared/catalogue";
 import { PAGES } from "../../../shared/facts";
 import { formatRupees } from "../../../shared/pricing";
 import { count } from "../count";
-import { LoadState, Quantity, Thumb, Totals } from "../parts";
-import { Link, usePageTitle } from "../router";
+import { AddFruits, LoadState, Quantity, Thumb, Totals } from "../parts";
+import { focusOn, Link } from "../router";
+import { usePageTitle } from "../head";
 import { packCount, useShop } from "../shop";
 
 export function CartPage() {
@@ -21,16 +23,29 @@ export function CartPage() {
   const inCart = packs.filter((p) => (cart[p.variant.sku] ?? 0) > 0);
   if (inCart.length === 0) {
     return (
-      <main className="page wrap narrow">
+      <main className="page wrap">
         <h1>Your cart is empty.</h1>
-        <p className="lede">Choose a fruit and it will show up here.</p>
-        <Link className="btn" href="/#fruits">
-          Choose your packs
-        </Link>
+        <div className="two">
+          <section aria-labelledby="start-title">
+            <h2 id="start-title" className="h-small">
+              Start with a pack
+            </h2>
+            <AddFruits />
+          </section>
+          <aside className="panel">
+            <p>{deliveryRule(catalogue.delivery)}</p>
+            <Link className="btn" href="/#fruits">
+              See all the fruits
+            </Link>
+            <p className="muted">
+              Ordered already? <Link href="/track">Track your order</Link>
+            </p>
+          </aside>
+        </div>
       </main>
     );
   }
-  const suggestions = packs.filter((p) => p.variant.inStock && !(cart[p.variant.sku] ?? 0));
+  const more = packs.some((p) => p.variant.inStock && !(cart[p.variant.sku] ?? 0));
   const { freeFromPacks } = catalogue.delivery;
   return (
     <main className="page wrap">
@@ -57,7 +72,15 @@ export function CartPage() {
                   </p>
                   <div className="cart-qty">
                     <Quantity product={product} variant={variant} />
-                    <button type="button" className="text-link" onClick={() => setQuantity(variant.sku, 0)}>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => {
+                        setQuantity(variant.sku, 0);
+                        // This row goes away: go on from the top of the cart.
+                        requestAnimationFrame(() => focusOn(document.querySelector<HTMLElement>("main h1")!));
+                      }}
+                    >
                       Remove<span className="sr"> {product.shortName}</span>
                     </button>
                   </div>
@@ -65,28 +88,12 @@ export function CartPage() {
               </li>
             ))}
           </ul>
-          {suggestions.length > 0 && (
+          {more && (
             <section aria-labelledby="add-title">
               <h2 id="add-title" className="h-small">
                 {quote.packs < freeFromPacks ? "Add another fruit" : "Also available"}
               </h2>
-              <ul className="suggest">
-                {suggestions.map(({ product, variant }) => (
-                  <li key={variant.sku}>
-                    <Thumb slug={product.slug} />
-                    <span>
-                      <strong>{product.shortName}</strong>
-                      <br />
-                      <span className="muted num">
-                        {formatRupees(variant.pricePaise)} for {variant.packLabel}
-                      </span>
-                    </span>
-                    <button type="button" className="btn btn-small" onClick={() => setQuantity(variant.sku, 1)}>
-                      Add<span className="sr"> {product.shortName}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <AddFruits />
             </section>
           )}
         </div>

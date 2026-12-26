@@ -24,7 +24,9 @@ export function WhatsApp({ text, className, children }: { text: string; classNam
 
 const SIZES = { bowl: { small: 480, large: 900, ratio: 1, ext: "webp" }, pouch: { small: 420, large: 800, ratio: 1090 / 800, ext: "jpg" }, still: { small: 500, large: 500, ratio: 1, ext: "jpg" } } as const;
 
-export function Picture({ photo, sizes, eager = false, decorative = false }: { photo: Photo; sizes: string; eager?: boolean; decorative?: boolean }) {
+/** `behind` shows the small photo, which the visitor has seen already, until the large one arrives. */
+export function Picture({ photo, sizes, eager = false, decorative = false, behind = false }: { photo: Photo; sizes: string; eager?: boolean; decorative?: boolean; behind?: boolean }) {
+  const [arrived, setArrived] = useState(false);
   const { small, large, ratio, ext } = SIZES[photo.kind];
   const set = (type: string) => [...new Set([small, large])].map((w) => `/images/${photo.file}-${w}.${type} ${w}w`).join(", ");
   return (
@@ -39,6 +41,8 @@ export function Picture({ photo, sizes, eager = false, decorative = false }: { p
         height={Math.round(large * ratio)}
         loading={eager ? "eager" : "lazy"}
         fetchPriority={eager ? "high" : "auto"}
+        onLoad={() => setArrived(true)}
+        style={behind && !arrived ? { background: `image-set(url(/images/${photo.file}-${small}.avif) type("image/avif"), url(/images/${photo.file}-${small}.${ext}) type("image/${ext === "jpg" ? "jpeg" : ext}")) center / cover` } : undefined}
       />
     </picture>
   );
@@ -116,43 +120,62 @@ export function Quantity({ product, variant }: Pack) {
   );
 }
 
-/** One pack of each fruit, with a way to take it back. */
+const NUMBER = ["", "", "Two", "Three", "Four"];
+/** "Banana, Pineapple and Papaya" */
+const list = (names: string[]): string => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** One pack of every fruit that is in stock. Never adds a fruit twice, and undoing it keeps what the customer chose. */
 export function DiscoveryPack() {
-  const { catalogue, packs, cart, addOneOfEach, cancelOneOfEach } = useShop();
+  const { catalogue, packs, cart, quote, addOneOfEach, together, undoOneOfEach } = useShop();
   const button = useRef<HTMLButtonElement>(null);
   const available = packs.filter((p) => p.variant.inStock);
-  if (!catalogue || available.length < 2) return null;
+  if (!catalogue || !quote || available.length < 2) return null;
   // The button just used is replaced, so keep keyboard focus on its successor.
   const swap = (change: () => void) => {
     change();
     requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
   };
   const { deliveryFeePaise, freeFromPacks } = catalogue.delivery;
-  const total = available.reduce((sum, p) => sum + p.variant.pricePaise, 0);
-  const free = available.length >= freeFromPacks;
-  const has = available.every((p) => (cart[p.variant.sku] ?? 0) > 0);
+  const sum = (some: Pack[]) => some.reduce((total, p) => total + p.variant.pricePaise, 0);
+  const names = (some: Pack[]) => list(some.map((p) => p.product.shortName));
+  const out = packs.filter((p) => !p.variant.inStock);
+  const inCart = available.filter((p) => (cart[p.variant.sku] ?? 0) > 0);
+  const toAdd = available.filter((p) => !inCart.includes(p));
+  const free = Math.max(available.length, quote.packs + toAdd.length) >= freeFromPacks;
+  const all = available.length === 2 ? "Both fruits" : `All ${(NUMBER[available.length] ?? String(available.length)).toLowerCase()} fruits`;
   return (
     <section id="discovery" className="discovery" aria-labelledby="discovery-title">
       <div className="discovery-text">
-        <h2 id="discovery-title">{available.length === 4 ? "Four Fruit Discovery Pack" : "One pack of each fruit"}</h2>
-        <p>
-          {available.map((p) => `${p.product.shortName} ${p.variant.packLabel}`).join(", ")}. One pack of each, so you can find the one you like.
-        </p>
+        <h2 id="discovery-title">{`${NUMBER[available.length] ?? "Mixed"} Fruit Discovery Pack`}</h2>
+        <p>{`One pack each: ${list(available.map((p) => `${p.product.shortName} ${p.variant.packLabel}`.replaceAll(" ", "\u00a0")))}. A simple way to find the one you like.`}</p>
+        {out.length > 0 && <p>{`${names(out)} ${out.length === 1 ? "is" : "are"} out of stock now, so not included.`}</p>}
         <p className="discovery-price">
-          <strong className="num">{formatRupees(total)}</strong> {free ? "with free delivery" : `plus ${formatRupees(deliveryFeePaise)} delivery`}
+          <strong className="num">{formatRupees(sum(available))}</strong> <span>{free ? "with free delivery" : `plus ${formatRupees(deliveryFeePaise)} delivery`}</span>
         </p>
-        {has ? (
-          <div className="discovery-done">
-            <p role="status">One of each is in your order.</p>
-            <button ref={button} type="button" className="btn btn-line" onClick={() => swap(cancelOneOfEach)}>
-              Cancel<span className="sr"> one of each</span>
-            </button>
-          </div>
-        ) : (
-          <button ref={button} type="button" className="btn btn-sun" onClick={() => swap(addOneOfEach)}>
-            Add one of each
-          </button>
-        )}
+        <div className="discovery-do">
+          {toAdd.length > 0 ? (
+            <>
+              <button ref={button} type="button" className="btn btn-sun" onClick={() => swap(addOneOfEach)}>
+                {inCart.length === 0 ? "Add one of each" : `Add ${names(toAdd)}, ${formatRupees(sum(toAdd))}`}
+              </button>
+              {inCart.length > 0 && <p>{`${names(inCart)} ${inCart.length === 1 ? "is" : "are"} in your cart already.`}</p>}
+            </>
+          ) : together.length > 0 ? (
+            <>
+              <p role="status">{`Added ${names(available.filter((p) => together.includes(p.variant.sku)))}.`}</p>
+              <button ref={button} type="button" className="btn btn-line" onClick={() => swap(undoOneOfEach)}>
+                Undo<span className="sr"> adding the discovery pack</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <p role="status">{`${all} are in your cart.`}</p>
+              <Link className="btn btn-line" href="/cart">
+                View cart
+              </Link>
+            </>
+          )}
+        </div>
       </div>
       <div className="discovery-photos" aria-hidden="true">
         {available.map((p) => (
@@ -160,6 +183,40 @@ export function DiscoveryPack() {
         ))}
       </div>
     </section>
+  );
+}
+
+/** Fruits not in the cart yet, each with an Add button. */
+export function AddFruits() {
+  const { packs, cart, setQuantity } = useShop();
+  return (
+    <ul className="suggest">
+      {packs
+        .filter((p) => p.variant.inStock && !(cart[p.variant.sku] ?? 0))
+        .map(({ product, variant }) => (
+          <li key={variant.sku}>
+            <Thumb slug={product.slug} />
+            <span>
+              <Link href={`/fruit/${product.slug}`}>{product.shortName}</Link>
+              <br />
+              <span className="muted num">
+                {formatRupees(variant.pricePaise)} for {variant.packLabel}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => {
+                setQuantity(variant.sku, 1);
+                // This button goes away: go on at the pack it added.
+                requestAnimationFrame(() => document.querySelector<HTMLElement>(`[aria-label="One more pack of ${product.shortName}"]`)?.focus({ preventScroll: true }));
+              }}
+            >
+              Add<span className="sr"> {product.shortName}</span>
+            </button>
+          </li>
+        ))}
+    </ul>
   );
 }
 

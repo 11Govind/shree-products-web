@@ -5,7 +5,8 @@ import { ADDRESS, BRAND, FSSAI, INSTAGRAM, MAKER, PAGES, PHONE_DISPLAY, TAGLINE,
 import { formatRupees } from "../../../shared/pricing";
 import { MESSAGES } from "../content";
 import { Address, LoadState, Steps, WhatsApp } from "../parts";
-import { Link, usePageTitle } from "../router";
+import { Link } from "../router";
+import { usePageTitle } from "../head";
 import { useShop } from "../shop";
 
 function Info({ path, heading, children }: { path: string; heading: string; children: ReactNode }) {

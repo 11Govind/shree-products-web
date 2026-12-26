@@ -14,7 +14,7 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   refunded: "Refunded",
 };
 
-/** Moves the admin may make. The first one is the normal next step. */
+/** Moves the admin may make. The first one is the normal next step, except after delivery, which is the end; a refund is never a step. */
 export const NEXT_STATUSES: Record<OrderStatus, OrderStatus[]> = {
   pending: ["paid", "cancelled"],
   paid: ["processing", "shipped", "refunded", "pending"],
@@ -38,8 +38,38 @@ export const canMove = (from: OrderStatus, to: OrderStatus): boolean => NEXT_STA
 export const TRACK_STEPS = ["placed", "confirmed", "paid", "processing", "shipped", "delivered"] as const;
 export type TrackStep = (typeof TRACK_STEPS)[number];
 
-/** What the admin calls an order: a new order and one waiting for payment are different jobs. */
-export const statusName = (status: OrderStatus, confirmed: boolean): string => (status === "pending" && confirmed ? "Awaiting payment" : STATUS_LABEL[status]);
+/** The owner's lists of orders. A new order and one waiting for payment are the same status, but different jobs. */
+export const JOBS = ["new", "awaiting", "paid", "processing", "shipped", "delivered", "cancelled", "refunded"] as const;
+export type Job = (typeof JOBS)[number];
+
+export const JOB_LABEL: Record<Job, string> = {
+  new: "New",
+  awaiting: "Awaiting payment",
+  paid: "To pack",
+  processing: "Packing",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+};
+
+export const jobOf = (status: OrderStatus, confirmed: boolean): Job => (status === "pending" ? (confirmed ? "awaiting" : "new") : status);
+
+/** After this many days in the same place, an order is pointed out to the owner. */
+export const LATE_AFTER_DAYS: Partial<Record<Job, number>> = { new: 1, awaiting: 3, paid: 2, processing: 2, shipped: 10 };
+
+/** Where the money is, apart from where the parcel is. */
+export function paymentName(o: { status: OrderStatus; totalPaise: number; refundPaise: number | null }): "Not paid" | "Paid" | "Part refunded" | "Refunded" {
+  if (o.status === "refunded") return (o.refundPaise ?? o.totalPaise) < o.totalPaise ? "Part refunded" : "Refunded";
+  return o.status === "pending" || o.status === "cancelled" ? "Not paid" : "Paid";
+}
+
+/** Where the parcel is. A refund does not move it. */
+export function parcelJob(o: { status: OrderStatus; confirmed: boolean; shippedAt: string | null; deliveredAt: string | null }): { job: Job; name: string } {
+  const job = jobOf(o.status, o.confirmed);
+  if (job !== "refunded") return { job, name: JOB_LABEL[job] };
+  return { job, name: o.deliveredAt ? "Delivered" : o.shippedAt ? "Shipped" : "Not sent" };
+}
 
 export interface Review {
   id: string;

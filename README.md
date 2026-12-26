@@ -54,7 +54,7 @@ From December 2026, before the current design (run `npm run test:all` for today'
 | POST | `/api/orders/track`, `/api/orders/cancel` | Need the order number and the mobile number. Cancelling works until the owner confirms |
 | GET, POST | `/api/reviews` | Approved reviews; a new review for a delivered order, with one optional photo |
 | POST | `/api/count` | Adds one to an anonymous daily total |
-| | `/api/admin/...` | Orders, prices, reviews, numbers. Need a sign-in |
+| | `/api/admin/...` | Today, orders, prices, reviews, analytics. Need a sign-in |
 
 ## Pages
 
@@ -92,7 +92,16 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - Steps: placed, confirmed by the owner, paid, packed, sent, delivered. The customer can cancel or correct an order until it is confirmed.
 - To change a phone number or address, the customer asks on WhatsApp (link on the tracking page) and the owner edits it in the admin,
   until the parcel is sent.
-- Prices and stock has a switch per fruit. Off shows "Out of stock" in the shop and refuses orders for it.
+- `/admin` opens Today: what waits for the owner, and since when. An order is called late after the days in `LATE_AFTER_DAYS` (`shared/orders.ts`).
+- Orders are listed 25 at a time by the server, with search, days and sorting over all orders. Payment is shown apart from where the parcel is.
+  The download holds the orders in the list, with or without names and addresses.
+- Marking an order paid saves when, and asks first if no UPI reference is typed or if it is already on another order.
+- Delivered is the last step. A refund is recorded apart from the steps, once, for all or part of the total, with a reason. The owner sends the money.
+- WhatsApp messages are in `web/src/admin/messages.ts`. The owner can change the text before WhatsApp opens; nothing is sent by the site.
+- `/admin/orders/<number>/label` and `/bill` are for printing. The bill is not a GST tax invoice.
+- Analytics counts money by the day an order was placed, so it matches the list and the download for the same days. Only orders marked paid
+  count as sales. Visits come from `daily_counts` (once per browser tab, days in India) and must not be divided into orders.
+- Prices and stock has a switch per fruit. Off shows "Out of stock" in the shop and refuses orders for it. Every price, stock and review change is kept with its time.
 - A review can have one photo. The browser makes it small, the server accepts only JPEG up to 300 KB and removes hidden data such as
   the location, and it is stored in D1 (`review_photos`). It shows only after approval, and can be deleted on its own.
 - An order can have one photo at any step (`order_photos`). It shows on the tracking page and at `/photo/<random>`, which
@@ -110,6 +119,17 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 The look comes from the pouch: leaf green, the buttery yellow of its label and round lettering (Baloo Tamma 2 with Anek Latin, both under the Open Font
 License in `web/public/fonts/OFL.txt`; the files hold only the letters the shop uses, including four Kannada words). A new Kannada word
 needs a new font file under a new name, because browsers keep fonts for a year. Each fruit has one solid colour. The bowl photos are the shop's own photos with the background removed.
+
+## Backups
+
+D1 keeps its own history (Time Travel). To see the moments that can be restored, and to go back to one:
+
+```sh
+npx wrangler d1 time-travel info shree-products-preview
+npx wrangler d1 time-travel restore shree-products-preview --timestamp=<time>   # replaces the whole database: orders since then are lost
+```
+
+On the free plan that reaches back 7 days, so also press Download on the Orders page once a week and keep the file somewhere safe.
 
 ## Going live, and going back
 

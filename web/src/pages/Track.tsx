@@ -5,7 +5,7 @@ import { formatRupees } from "../../../shared/pricing";
 import { ApiError, cancelOrder, sendReview, trackOrder, type Tracking } from "../api";
 import { MESSAGES } from "../content";
 import { CopyText, OrderLines, PhotoPicker, Problem, WhatsApp } from "../parts";
-import { usePageTitle } from "../router";
+import { usePageTitle } from "../head";
 
 const STEP_TEXT: Record<TrackStep, string> = {
   placed: "Order placed",
@@ -82,17 +82,18 @@ export function TrackPage({ code: given }: { code?: string }) {
               {busy ? "Looking…" : "Find my order"}
             </button>
           </form>
-          <div className="faq lost">
-            <details>
-              <summary>I can't find my order number</summary>
-              <p>
-                It is on the page you saw after ordering, and in the WhatsApp message if you sent us one. If you have neither,{" "}
-                <WhatsApp text={MESSAGES.lost}>message us on WhatsApp</WhatsApp> from the number you ordered with and we will find it.
-              </p>
-            </details>
-          </div>
         </div>
-        {found && <Status key={found.order.code} found={found} phone={phone} update={setFound} />}
+        {found ? (
+          <Status key={found.order.code} found={found} phone={phone} update={setFound} />
+        ) : (
+          <aside className="panel">
+            <h2>I can't find my order number</h2>
+            <p>It is on the page you saw after ordering, and in the WhatsApp message if you sent us one.</p>
+            <p>
+              If you have neither, <WhatsApp text={MESSAGES.lost}>message us on WhatsApp</WhatsApp> from the number you ordered with and we will find it.
+            </p>
+          </aside>
+        )}
       </div>
     </main>
   );

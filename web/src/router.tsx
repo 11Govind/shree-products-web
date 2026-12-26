@@ -11,7 +11,11 @@ let section = location.hash.slice(1);
 let opening = section !== "";
 if (section) history.replaceState(null, "", location.pathname + location.search);
 
+/** Whether the visitor came to this page from another page of the shop. */
+export let movedInside = false;
+
 export function navigate(to: string, replace = false): void {
+  movedInside = true;
   const [path = "/", asked = ""] = to.split("#");
   section = asked;
   opening = false;
@@ -80,7 +84,7 @@ export function useOpenedSection(ready: boolean): void {
   }, [ready]);
 }
 
-function focusOn(target: HTMLElement): void {
+export function focusOn(target: HTMLElement): void {
   if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
   target.focus({ preventScroll: true });
 }
@@ -94,12 +98,6 @@ export function useFocusOnNewPage(path: string): void {
     const heading = document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("main");
     if (heading && !section) focusOn(heading);
   }, [path]);
-}
-
-export function usePageTitle(title: string): void {
-  useEffect(() => {
-    document.title = title;
-  }, [title]);
 }
 
 export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {

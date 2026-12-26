@@ -3,7 +3,7 @@ import { BRAND, MAKER } from "../../../shared/facts";
 import { payPath, UPI_ID, UPI_IS_TEST, upiLink, type Payment } from "../../../shared/payment";
 import { formatRupees } from "../../../shared/pricing";
 import { CopyText, WhatsApp } from "../parts";
-import { usePageTitle } from "../router";
+import { usePageTitle } from "../head";
 
 /** Opened from the link in our WhatsApp message, once we have confirmed the order. */
 export function PayPage({ payment }: { payment: Payment }) {

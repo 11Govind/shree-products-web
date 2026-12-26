@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BRAND } from "../../../shared/facts";
-import { Link, usePageTitle } from "../router";
+import { Link } from "../router";
+import { usePageTitle } from "../head";
 
 /** The photo of an order, opened from the link in our WhatsApp message. */
 export function OrderPhotoPage({ token }: { token: string }) {
