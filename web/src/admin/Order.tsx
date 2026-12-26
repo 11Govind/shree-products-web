@@ -179,13 +179,18 @@ export function OrderPage({ code, signedOut }: { code: string; signedOut: Signed
   const [editing, setEditing] = useState(false);
   const [refunding, setRefunding] = useState(false);
 
-  const show = useCallback((o: OrderDetail) => {
+  /** `sent` is the form as it was when the request left: anything typed since then stays. */
+  const show = useCallback((o: OrderDetail, sent?: typeof form) => {
     setOrder(o);
-    setForm({ paymentReference: o.paymentReference ?? "", trackingNumber: o.trackingNumber ?? "", adminNote: o.adminNote });
+    const saved = { paymentReference: o.paymentReference ?? "", trackingNumber: o.trackingNumber ?? "", adminNote: o.adminNote };
+    setForm((now) => {
+      const keep = (key: keyof typeof saved) => (sent && now[key] !== sent[key] ? now[key] : saved[key]);
+      return { paymentReference: keep("paymentReference"), trackingNumber: keep("trackingNumber"), adminNote: keep("adminNote") };
+    });
   }, []);
   const load = useCallback(() => {
     setProblem("");
-    api<OrderDetail>(`/api/admin/orders/${code}`).then(show, (error: unknown) => {
+    api<OrderDetail>(`/api/admin/orders/${code}`).then((o) => show(o), (error: unknown) => {
       if (!signedOut(error)) setProblem(reason(error));
     });
   }, [code, show, signedOut]);
@@ -196,7 +201,7 @@ export function OrderPage({ code, signedOut }: { code: string; signedOut: Signed
     setProblem("");
     setSaved("");
     try {
-      show(await request());
+      show(await request(), form);
       setSaved(message);
     } catch (error) {
       if (!signedOut(error)) setProblem(reason(error));

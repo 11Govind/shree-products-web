@@ -34,13 +34,20 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await expect(page.getByText("Awaiting payment")).toBeVisible();
   await expect(page.getByLabel("Private note")).toHaveValue("Typed before confirming");
   expect(decodeURIComponent((await wa.getAttribute("href"))!)).toContain(`Order ${o.code} is confirmed`);
-  await page.getByLabel("UPI payment reference").fill("UTR9");
+  await page.getByLabel("UPI payment reference").fill(`UTR-${o.code}`);
   await page.getByLabel("Private note").fill("Call after 6pm");
   await page.getByRole("button", { name: "Mark as paid" }).click();
   await expect(page.getByRole("status")).toHaveText("Order is now paid.");
   await expect(page.getByLabel("Private note")).toHaveValue("Call after 6pm"); // typed but not saved first
+  // On a weak connection the owner types on while the step before is still being saved.
+  await page.route("**/status", async (route) => {
+    await new Promise((done) => setTimeout(done, 700));
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Start packing" }).click();
   await page.getByLabel("India Post tracking number").fill("EK1IN");
+  await expect(page.getByRole("status")).toHaveText("Order is now being packed.");
+  await expect(page.getByLabel("India Post tracking number")).toHaveValue("EK1IN");
   await page.getByRole("button", { name: "Mark as shipped" }).click();
   await expect(page.getByText("Changed: tracking number")).toBeVisible();
   await page.getByRole("button", { name: "Mark as delivered" }).click();
