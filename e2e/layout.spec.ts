@@ -82,7 +82,7 @@ for (const [name, width] of [["phone", 390], ["desktop", 1280]] as const) {
     await page.getByLabel("Password").fill(ADMIN_PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-    for (const path of ["/admin", `/admin/orders/${o.code}`, "/admin/packs", "/admin/reviews", "/admin/shop", "/admin/numbers"]) {
+    for (const path of ["/admin", `/admin/orders/${o.code}`, "/admin/packs", "/admin/reviews", "/admin/numbers"]) {
       await page.goto(path);
       await expect(page.locator("h1")).toBeVisible();
       await check(path);

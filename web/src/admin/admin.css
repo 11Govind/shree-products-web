@@ -77,9 +77,10 @@
 .ad-reviews label { grid-column: 1 / -1; font-weight: 600; }
 .ad-reviews input { min-width: 0; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--field); border-radius: 8px; }
 .ad-reviews .ad-tools { margin-left: 0; }
-.ad-shop { max-width: 620px; margin-top: 20px; }
-.ad-shop .btn { justify-self: start; }
 .ad-numbers { width: 100%; max-width: 640px; margin-block: 16px; border-collapse: collapse; }
 .ad-numbers th, .ad-numbers td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; }
 .ad-numbers td.num { font-weight: 700; text-align: right; }
 .ad-numbers meter { width: 100%; min-width: 80px; height: 14px; }
+.ad-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
+.ad-alerts [role="status"] { flex-basis: 100%; font-weight: 600; }
+.ad-alerts [role="status"]:empty { display: none; }

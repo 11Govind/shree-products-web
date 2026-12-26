@@ -89,7 +89,7 @@ const contact = `<p>Order or ask on WhatsApp: <a href="https://wa.me/${WHATSAPP}
 
 function home(shop: Catalogue, origin: string): Page {
   const packs = packsOf(shop);
-  const faq = questions(`${priceList(packs)}. ${deliveryRule(shop.delivery)}`, shop.shop.deliveryTime);
+  const faq = questions(`${priceList(packs)}. ${deliveryRule(shop.delivery)}`);
   return {
     status: 200,
     ...PAGES["/"]!,
@@ -139,7 +139,7 @@ async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
   const path = url.pathname.replace(/(.)\/+$/, "$1");
   if (path === "/") return home(shop, url.origin);
   if (PAGES[path]) return simple(path, url.origin);
-  if (/^\/admin(\/(packs|reviews|shop|numbers|orders\/[A-Z0-9-]{1,20}))?$/.test(path)) {
+  if (/^\/admin(\/(packs|reviews|numbers|orders\/[A-Z0-9-]{1,20}))?$/.test(path)) {
     return { ...simple("/track", url.origin), title: "Shree admin", content: "<p>Loading…</p>" };
   }
   if (/^\/order\/[A-Z0-9-]{1,20}$/.test(path)) return simple("/track", url.origin);

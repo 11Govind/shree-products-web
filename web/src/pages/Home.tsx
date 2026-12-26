@@ -224,7 +224,7 @@ function Questions() {
           </p>
         </div>
         <div className="faq">
-          {questions(catalogue ? `${priceList(packs)}. ${deliveryRule(catalogue.delivery)}` : "", catalogue?.shop.deliveryTime ?? "").map(({ q, a }) => (
+          {questions(catalogue ? `${priceList(packs)}. ${deliveryRule(catalogue.delivery)}` : "").map(({ q, a }) => (
             <details key={q}>
               <summary>{q}</summary>
               <p>{a}</p>

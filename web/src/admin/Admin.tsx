@@ -8,7 +8,7 @@ import { BrandMark } from "../BrandMark";
 import { OrderLines, Problem } from "../parts";
 import { Link, navigate, usePageTitle } from "../router";
 import { EditCustomer } from "./EditCustomer";
-import { Numbers, ReviewsAdmin, ShopDetails } from "./More";
+import { Numbers, ReviewsAdmin } from "./More";
 import "./admin.css";
 
 interface OrderSummary {
@@ -28,7 +28,7 @@ interface OrderList {
   page: number;
   pages: number;
   matching: number;
-  alerts: "off" | "failed" | "ok";
+  alerts: { state: "off" | "failed" | "ok"; missing: string[] };
 }
 export interface OrderDetail extends Omit<OrderSummary, "packs" | "confirmed"> {
   confirmedAt: string | null;
@@ -69,7 +69,6 @@ const PAGES = [
   ["/admin", "Orders", Orders],
   ["/admin/packs", "Prices and stock", Packs],
   ["/admin/reviews", "Reviews", ReviewsAdmin],
-  ["/admin/shop", "Shop details", ShopDetails],
   ["/admin/numbers", "Numbers", Numbers],
 ] as const;
 
@@ -221,16 +220,7 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
           </a>
         </div>
       </div>
-      {list?.alerts === "off" && (
-        <p className="ad-notice">
-          <strong>Email alerts are off.</strong> Check this page for new orders until the ALERT_EMAIL and RESEND_API_KEY secrets are added in Cloudflare.
-        </p>
-      )}
-      {list?.alerts === "failed" && (
-        <p className="ad-notice" role="alert">
-          <strong>The last order email could not be sent.</strong> Check this page for new orders, and check the ALERT_EMAIL and RESEND_API_KEY secrets in Cloudflare.
-        </p>
-      )}
+      {list && <EmailAlerts {...list.alerts} signedOut={signedOut} />}
       <div className="ad-tabs" role="group" aria-label="Show orders by status">
         {tab("", "All", all)}
         {ORDER_STATUSES.map((s) => tab(s, s === "pending" ? "New and unpaid" : STATUS_LABEL[s], list?.counts[s] ?? 0))}
@@ -294,6 +284,44 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
         </p>
       )}
     </>
+  );
+}
+
+/** Says whether order emails are working, and lets the owner try. */
+function EmailAlerts({ state, missing, signedOut }: OrderList["alerts"] & { signedOut: SignedOut }) {
+  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState("");
+  const test = async () => {
+    setBusy(true);
+    setAnswer("");
+    try {
+      const { problem } = await api<{ problem: string | null }>("/api/admin/test-email", { method: "POST", body: {} });
+      setAnswer(problem ?? "Sent. It should arrive within a few minutes. If you cannot see it, look in Spam.");
+    } catch (error) {
+      if (!signedOut(error)) setAnswer(reason(error));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className={state === "ok" ? "ad-alerts" : "ad-alerts ad-notice"}>
+      {state === "ok" && <p className="muted">Order emails are set up.</p>}
+      {state === "off" && (
+        <p>
+          <strong>Order emails are off.</strong> Check this page for new orders until {missing.join(" and ")} {missing.length === 1 ? "is" : "are"} added in Cloudflare.
+        </p>
+      )}
+      {state === "failed" && (
+        <p role="alert">
+          <strong>The last order email could not be sent.</strong> Check this page for new orders, and send a test email to see why.
+        </p>
+      )}
+      {state !== "off" && (
+        <button type="button" className="ad-btn" disabled={busy} onClick={() => void test()}>
+          {busy ? "Sending…" : "Send a test email"}
+        </button>
+      )}
+      <p role="status">{answer}</p>
+    </div>
   );
 }
 

@@ -293,7 +293,6 @@ h2 + .lede { margin-top: 10px; }
 .info h2 { margin: 36px 0 10px; font-size: 1.75rem; }
 .info p + p, .info ul + p, .info address + p { margin-top: 12px; }
 .info > ul, .info > ol:not(.steps) { display: grid; gap: 6px; margin-top: 10px; padding-left: 1.3em; }
-.info .typed { white-space: pre-line; }
 .info .tagline { margin: 32px 0 18px; font-family: var(--display); font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
 
 .orderbar { position: sticky; bottom: 0; z-index: 9; background: var(--leaf); color: #fff; border-top: 3px solid var(--sun); }

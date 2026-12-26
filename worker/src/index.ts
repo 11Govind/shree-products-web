@@ -52,7 +52,7 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/remove-details$/, { POST: admin.guard(admin.removeDetails) }],
   [/^\/api\/admin\/reviews$/, { GET: admin.guard(admin.listAllReviews) }],
   [/^\/api\/admin\/reviews\/([0-9a-f-]{36})$/, { PATCH: admin.guard(admin.moderateReview) }],
-  [/^\/api\/admin\/shop$/, { GET: admin.guard(admin.getShopText), PATCH: admin.guard(admin.editShopText) }],
+  [/^\/api\/admin\/test-email$/, { POST: admin.guard(admin.testAlert) }],
   [/^\/api\/admin\/numbers$/, { GET: admin.guard(admin.getNumbers) }],
   [/^\/api\/admin\/variants$/, { GET: admin.guard(admin.listVariants) }],
   [/^\/api\/admin\/variants\/([a-z0-9-]{1,40})$/, { PATCH: admin.guard(admin.editVariant) }],

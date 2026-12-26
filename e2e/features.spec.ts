@@ -128,19 +128,6 @@ test("REV-01 only a delivered order can be reviewed, once per fruit, and only ap
   expect(await shown()).toHaveLength(0);
 });
 
-test("ADM-21 shop texts are saved as plain text and shown on the pages", async ({ request }) => {
-  const headers = await signIn(request);
-  const save = (data: unknown) => request.patch("/api/admin/shop", { headers, data });
-  const nasty = "Test </script><script>alert(1)</script> 3 days";
-  expect(await (await save({ deliveryTime: nasty, upi_id: "x", delivery_fee_paise: "0" })).json()).toMatchObject({ deliveryTime: nasty });
-  const html = await (await request.get("/shipping")).text();
-  expect(html).not.toContain("<script>alert(1)");
-  const shop = await (await request.get("/api/products")).json();
-  expect(shop.shop.deliveryTime).toBe(nasty);
-  expect(shop.delivery.deliveryFeePaise).toBe(8000); // only the listed texts can be changed here
-  await save({ deliveryTime: "" });
-});
-
 test("ADM-22 numbers add up visits and paid orders", async ({ request }) => {
   const headers = await signIn(request);
   const read = async () => (await request.get("/api/admin/numbers", { headers })).json();

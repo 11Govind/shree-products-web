@@ -1,5 +1,5 @@
-// Our story and the policies. Everything here is either a published fact, what
-// the software really does, or text the owner typed in the admin.
+// Our story and the policies. Everything here is either a published fact or
+// what the software really does.
 import type { ReactNode } from "react";
 import { ADDRESS, BRAND, FSSAI, INSTAGRAM, MAKER, PAGES, PHONE_DISPLAY, TAGLINE, WHATSAPP } from "../../../shared/facts";
 import { formatRupees } from "../../../shared/pricing";
@@ -20,8 +20,6 @@ function Info({ path, heading, children }: { path: string; heading: string; chil
 }
 
 const Ask = ({ children }: { children: ReactNode }) => <WhatsApp text="Hello Shree Products, I have a question.">{children}</WhatsApp>;
-/** Keeps the line breaks the owner typed. */
-const Typed = ({ children }: { children: string }) => <p className="typed">{children}</p>;
 
 export function AboutPage() {
   return (
@@ -59,7 +57,6 @@ export function AboutPage() {
 
 export function ShippingPage() {
   const { catalogue } = useShop();
-  const time = catalogue?.shop.deliveryTime;
   return (
     <Info path="/shipping" heading="Delivery">
       <h2>What it costs</h2>
@@ -72,13 +69,9 @@ export function ShippingPage() {
       <h2>Where we send</h2>
       <p>To any address in India, by India Post.</p>
       <h2>How long it takes</h2>
-      {time ? (
-        <Typed>{time}</Typed>
-      ) : (
-        <p>
-          It depends on where you live. <Ask>Ask us on WhatsApp</Ask> with your PIN code before you order.
-        </p>
-      )}
+      <p>
+        It depends on where you live. <Ask>Ask us on WhatsApp</Ask> with your PIN code before you order.
+      </p>
       <h2>What happens after you order</h2>
       <ol>
         <li>We confirm your order on WhatsApp.</li>
@@ -93,8 +86,6 @@ export function ShippingPage() {
 }
 
 export function RefundsPage() {
-  const { catalogue } = useShop();
-  const policy = catalogue?.shop.returnsPolicy;
   return (
     <Info path="/refunds" heading="Cancellations and refunds">
       <h2>Cancelling an order</h2>
@@ -106,13 +97,9 @@ export function RefundsPage() {
         Once we have confirmed it, <Ask>message us on WhatsApp</Ask> with your order number.
       </p>
       <h2>If something is wrong with your parcel</h2>
-      {policy ? (
-        <Typed>{policy}</Typed>
-      ) : (
-        <p>
-          <Ask>Message us on WhatsApp</Ask> with your order number and a photo of the problem, and we will reply there.
-        </p>
-      )}
+      <p>
+        <Ask>Message us on WhatsApp</Ask> with your order number and a photo of the problem, and we will reply there.
+      </p>
     </Info>
   );
 }
@@ -176,12 +163,9 @@ export function TermsPage() {
 }
 
 function Contact() {
-  const { catalogue } = useShop();
-  const { grievanceName = "", grievanceContact = "" } = catalogue?.shop ?? {};
   return (
     <>
       <h2>Questions and complaints</h2>
-      {grievanceName || grievanceContact ? <Typed>{[grievanceName, grievanceContact].filter(Boolean).join("\n")}</Typed> : null}
       <p>
         <Ask>WhatsApp</Ask> or call <a href={`tel:+${WHATSAPP}`}>{PHONE_DISPLAY}</a>.
       </p>

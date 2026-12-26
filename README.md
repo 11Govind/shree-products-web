@@ -54,13 +54,13 @@ From December 2026, before the current design (run `npm run test:all` for today'
 | POST | `/api/orders/track`, `/api/orders/cancel` | Need the order number and the mobile number. Cancelling works until the owner confirms |
 | GET, POST | `/api/reviews` | Approved reviews; a new review for a delivered order |
 | POST | `/api/count` | Adds one to an anonymous daily total |
-| | `/api/admin/...` | Orders, prices, reviews, shop details, numbers. Need a sign-in |
+| | `/api/admin/...` | Orders, prices, reviews, numbers. Need a sign-in |
 
 ## Pages
 
 `worker/src/page.ts` sends every page with its own title, description, sharing card, product data and readable text, and the fruits
 and prices inside it. React then takes over. Unknown addresses answer 404. Facts such as the address and FSSAI number are in
-`shared/facts.ts`; delivery time, returns policy and the complaints contact are typed by the owner in the admin under Shop details.
+`shared/facts.ts`.
 
 Search engines may list pages only when the address is exactly `shree-products.com`. Any other address, such as the preview, answers `noindex`.
 
@@ -110,7 +110,7 @@ needs a new font file under a new name, because browsers keep fonts for a year. 
 
 Not done yet, and only with the owner's approval.
 
-1. The owner fills in Shop details, reads the policy pages, and places one test order that arrives by email.
+1. The owner reads the policy pages, sends a test email from the admin, and places one test order that arrives by email.
 2. Note the current settings of the live Cloudflare Pages project and keep that project.
 3. Create a separate production Worker and D1 database, apply the migrations, set the secrets.
 4. Move the `shree-products.com` custom domain from the Pages project to the production Worker.

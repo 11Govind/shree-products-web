@@ -1,6 +1,6 @@
-// The smaller admin pages: reviews, shop details and numbers.
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { Review, ShopText } from "../../../shared/orders";
+// The smaller admin pages: reviews and numbers.
+import { useCallback, useEffect, useState } from "react";
+import type { Review } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { api } from "../api";
 import { Problem, ReviewList } from "../parts";
@@ -82,59 +82,6 @@ export function ReviewsAdmin({ signedOut }: { signedOut: SignedOut }) {
           </li>
         ))}
       </ul>
-    </>
-  );
-}
-
-export function ShopDetails({ signedOut }: { signedOut: SignedOut }) {
-  const { data, setData, problem, setProblem, fail } = useLoaded<ShopText>("/api/admin/shop", signedOut);
-  const [saved, setSaved] = useState("");
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    setProblem("");
-    setSaved("");
-    api<ShopText>("/api/admin/shop", { method: "PATCH", body: data }).then((text) => {
-      setData(text);
-      setSaved("Saved. The shop shows it from the next page someone opens.");
-    }, fail);
-  };
-  const field = (name: keyof ShopText, label: string, hint: string, long = false) => {
-    const props = { id: `d-${name}`, value: data?.[name] ?? "", maxLength: 2000, "aria-describedby": `d-${name}-hint` };
-    return (
-      <div className="field">
-        <label htmlFor={`d-${name}`}>{label}</label>
-        {long ? (
-          <textarea {...props} rows={4} onChange={(e) => data && setData({ ...data, [name]: e.target.value })} />
-        ) : (
-          <input {...props} onChange={(e) => data && setData({ ...data, [name]: e.target.value })} />
-        )}
-        <p id={`d-${name}-hint`} className="hint">
-          {hint}
-        </p>
-      </div>
-    );
-  };
-  return (
-    <>
-      <div className="ad-head">
-        <h1>Shop details</h1>
-      </div>
-      <p className="muted">These texts appear on the shop's pages exactly as you write them. Leave one empty and the page asks people to message you instead.</p>
-      {data && (
-        <form className="fields ad-shop" onSubmit={save}>
-          {field("deliveryTime", "How long delivery takes", "For example, how soon you send an order and how many days it usually takes. Shown on the Delivery page, on every fruit's page and in the questions.", true)}
-          {field("returnsPolicy", "What you do when something is wrong with a parcel", "For example, when you send a new pack or give the money back, and how soon someone must tell you. Shown on the Cancellations and refunds page.", true)}
-          {field("grievanceName", "Name of the person for complaints", "Shown on the Privacy and Terms pages.")}
-          {field("grievanceContact", "How to reach them", "Phone number or email address. This will be public.")}
-          <button type="submit" className="btn">
-            Save
-          </button>
-        </form>
-      )}
-      <p role="status" className="ad-saved">
-        {saved}
-      </p>
-      <Problem>{problem}</Problem>
     </>
   );
 }

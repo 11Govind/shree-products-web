@@ -38,13 +38,6 @@ export type TrackStep = (typeof TRACK_STEPS)[number];
 /** What the admin calls an order: a new order and one waiting for payment are different jobs. */
 export const statusName = (status: OrderStatus, confirmed: boolean): string => (status === "pending" && confirmed ? "Awaiting payment" : STATUS_LABEL[status]);
 
-export interface ShopText {
-  deliveryTime: string;
-  returnsPolicy: string;
-  grievanceName: string;
-  grievanceContact: string;
-}
-
 export interface Review {
   id: string;
   slug: string;

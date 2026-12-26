@@ -3,8 +3,7 @@
 
 import { canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
-import { alertState } from "./alert";
-import { saveShopText, shopSettings } from "./catalogue";
+import { alertState, sendTest } from "./alert";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
@@ -302,13 +301,9 @@ export async function moderateReview(request: Request, env: Env, id: string): Pr
   return listAllReviews(request, env);
 }
 
-export async function getShopText(_request: Request, env: Env): Promise<Response> {
-  return json((await shopSettings(env.DB)).shop);
-}
-
-export async function editShopText(request: Request, env: Env): Promise<Response> {
-  await saveShopText(env, await readJson(request));
-  return getShopText(request, env);
+/** Sends one email now and says what happened, so the owner can see why alerts do not arrive. */
+export async function testAlert(request: Request, env: Env): Promise<Response> {
+  return json({ problem: await sendTest(env, new URL(request.url).origin) });
 }
 
 /** Totals for the last 30 days: visits come from the counts, orders from the orders themselves. */

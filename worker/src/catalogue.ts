@@ -2,7 +2,6 @@
 
 import { DEFAULT_DELIVERY, quote, type DeliverySettings, type PricedLine, type Quote } from "../../shared/pricing";
 import type { Catalogue, Product } from "../../shared/catalogue";
-import type { ShopText } from "../../shared/orders";
 import { HttpError, json, type Env } from "./http";
 import type { WantedPack } from "./validate";
 
@@ -26,39 +25,17 @@ interface CatalogueRow {
   in_stock: number | null;
 }
 
-const TEXT_KEYS = { delivery_time_text: "deliveryTime", returns_policy_text: "returnsPolicy", grievance_name: "grievanceName", grievance_contact: "grievanceContact" } as const;
-
-export async function shopSettings(db: D1Database): Promise<{ delivery: DeliverySettings; shop: ShopText }> {
+async function deliverySettings(db: D1Database): Promise<DeliverySettings> {
   const { results } = await db.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
   const map = new Map(results.map((r) => [r.key, r.value]));
   const number = (key: string, fallback: number) => {
     const value = Number(map.get(key) || Number.NaN);
     return Number.isInteger(value) && value >= 0 ? value : fallback;
   };
-  const shop = Object.fromEntries(Object.entries(TEXT_KEYS).map(([key, name]) => [name, map.get(key) ?? ""])) as unknown as ShopText;
   return {
-    delivery: {
-      deliveryFeePaise: number("delivery_fee_paise", DEFAULT_DELIVERY.deliveryFeePaise),
-      freeFromPacks: number("free_delivery_from_packs", DEFAULT_DELIVERY.freeFromPacks),
-    },
-    shop,
+    deliveryFeePaise: number("delivery_fee_paise", DEFAULT_DELIVERY.deliveryFeePaise),
+    freeFromPacks: number("free_delivery_from_packs", DEFAULT_DELIVERY.freeFromPacks),
   };
-}
-
-/** Saves the owner's texts. Unknown names are ignored. */
-export async function saveShopText(env: Env, body: Record<string, unknown>): Promise<void> {
-  const changes = Object.entries(TEXT_KEYS).flatMap(([key, name]) => {
-    const value = body[name];
-    return typeof value === "string"
-      ? [
-          env.DB.prepare("INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(
-            key,
-            value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, 2000),
-          ),
-        ]
-      : [];
-  });
-  if (changes.length > 0) await env.DB.batch(changes);
 }
 
 // A pack is in stock when it is active and either stock is not tracked
@@ -78,7 +55,7 @@ const CATALOGUE_SQL = `
 
 /** Everything the shop needs to draw itself: also embedded in each page. */
 export async function catalogue(env: Env): Promise<Catalogue> {
-  const [{ results }, { delivery, shop }] = await Promise.all([env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>(), shopSettings(env.DB)]);
+  const [{ results }, delivery] = await Promise.all([env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>(), deliverySettings(env.DB)]);
   const products = new Map<string, Product>();
   for (const row of results) {
     let product = products.get(row.product_id);
@@ -107,7 +84,7 @@ export async function catalogue(env: Env): Promise<Catalogue> {
       });
     }
   }
-  return { products: [...products.values()], delivery, shop };
+  return { products: [...products.values()], delivery };
 }
 
 export async function listProducts(env: Env): Promise<Response> {
@@ -121,7 +98,7 @@ interface PricedCart {
 
 /** Prices the wanted packs from the database. */
 export async function priceCart(env: Env, wanted: WantedPack[]): Promise<PricedCart> {
-  const [{ results }, { delivery }] = await Promise.all([env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>(), shopSettings(env.DB)]);
+  const [{ results }, delivery] = await Promise.all([env.DB.prepare(CATALOGUE_SQL).all<CatalogueRow>(), deliverySettings(env.DB)]);
   const sellable = results.filter((r) => r.status === "active" && r.sku && r.in_stock === 1);
   const bySku = new Map(sellable.map((r) => [r.sku as string, r]));
 
