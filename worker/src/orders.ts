@@ -3,7 +3,6 @@
 
 import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt, type TrackStep } from "../../shared/orders";
 import type { Quote } from "../../shared/pricing";
-import { alertOwner } from "./alert";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
 import { cleanPhoto, MAX_PHOTO_BYTES, photoResponse } from "./photo";
@@ -90,7 +89,7 @@ interface NewOrder {
 
 const findByKey = (env: Env, key: string) => env.DB.prepare("SELECT * FROM orders WHERE client_key = ?1").bind(key).first<SavedOrder>();
 
-export async function placeOrder(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function placeOrder(request: Request, env: Env): Promise<Response> {
   const body = await readJson(request);
   const key = body.clientKey;
   if (typeof key !== "string" || !/^[0-9a-f-]{36}$/.test(key)) throw new HttpError(400, "Missing order key.");
@@ -119,7 +118,6 @@ export async function placeOrder(request: Request, env: Env, ctx: ExecutionConte
     const source = typeof body.source === "string" && /^[a-z0-9_.-]{1,24}$/.test(body.source) ? body.source : null;
     if (await createOrder(env, order, source)) {
       const created = await receipt(env, await mustFind(env, key));
-      ctx.waitUntil(alertOwner(env, created, "New", new URL(request.url).origin));
       return json({ order: created }, 201);
     }
   }
@@ -128,7 +126,6 @@ export async function placeOrder(request: Request, env: Env, ctx: ExecutionConte
   if (!earlier && (await isRepeatOf(saved))) return json({ order: await receipt(env, saved) });
   await correctOrder(env, saved, order);
   const corrected = await receipt(env, await mustFind(env, key));
-  ctx.waitUntil(alertOwner(env, corrected, "Corrected", new URL(request.url).origin));
   return json({ order: corrected });
 }
 
@@ -253,7 +250,7 @@ export async function trackOrder(request: Request, env: Env): Promise<Response> 
 }
 
 /** A customer may cancel until the owner has confirmed the order. */
-export async function cancelOrder(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function cancelOrder(request: Request, env: Env): Promise<Response> {
   await countHit(request, env, TRACK_LIMIT);
   const body = await readJson(request);
   const row = await findByCodeAndPhone(env, body);
@@ -272,7 +269,6 @@ export async function cancelOrder(request: Request, env: Env, ctx: ExecutionCont
     if (now.status === "cancelled") return json(await tracking(env, now)); // a second tap, or a lost reply
     throw new HttpError(409, "We have already confirmed this order, so it can't be cancelled here. Please message us on WhatsApp.");
   }
-  ctx.waitUntil(alertOwner(env, await receipt(env, now), "Cancelled", new URL(request.url).origin));
   return json(await tracking(env, now));
 }
 

@@ -114,7 +114,6 @@ export function PrivacyPage() {
         <li>India Post gets the name, address and phone number on the parcel.</li>
         <li>WhatsApp carries the messages we send each other.</li>
         <li>Cloudflare runs this website and stores the orders for us.</li>
-        <li>An email service tells us when an order arrives. That email has the order number and items, not your name, phone or address.</li>
       </ul>
       <p>We do not sell your details or use them for advertising.</p>
       <h2>If you write a review</h2>

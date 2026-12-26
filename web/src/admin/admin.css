@@ -67,7 +67,6 @@
   .ad-table td[data-label]::after { content: " packs"; }
 }
 .ad-changes { margin-top: 28px; }
-.ad-notice { margin-bottom: 16px; padding: 12px 14px; background: var(--banana); }
 .ad-remove { margin: 10px 8px 0 0; }
 .ad-reviews { display: grid; gap: 12px; margin-top: 16px; padding: 0; list-style: none; }
 .ad-reviews > li { display: grid; gap: 14px; }
@@ -79,9 +78,6 @@
 .ad-numbers th, .ad-numbers td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; }
 .ad-numbers td.num { font-weight: 700; text-align: right; }
 .ad-numbers meter { width: 100%; min-width: 80px; height: 14px; }
-.ad-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
-.ad-alerts [role="status"] { flex-basis: 100%; font-weight: 600; }
-.ad-alerts [role="status"]:empty { display: none; }
 .ad-switch { display: inline-flex; align-items: center; gap: 12px; min-width: 168px; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 700; cursor: pointer; }
 .ad-switch::before { content: ""; flex: none; width: 52px; height: 30px; border: 2px solid var(--field); border-radius: 999px; background: radial-gradient(circle at 13px 50%, var(--field) 9px, transparent 10px) #fff; }
 .ad-switch[aria-checked="true"]::before { border-color: var(--leaf); background: radial-gradient(circle at 35px 50%, #fff 9px, transparent 10px) var(--leaf); }

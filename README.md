@@ -96,10 +96,7 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - A review can have one photo. The browser makes it small, the server accepts only JPEG up to 300 KB and removes hidden data such as
   the location, and it is stored in D1 (`review_photos`). It shows only after approval, and can be deleted on its own.
 - "Remove customer details" on a finished order deletes the name, phone and address and keeps what was sold.
-- If an order email fails, the Orders page says so until the next one is sent.
-- New-order emails need two Worker secrets: `ALERT_EMAIL` (where to send them) and `RESEND_API_KEY` (from a free Resend
-  account opened with that same address). Add both as secrets, not plain variables: a deploy removes plain variables
-  that are not in `wrangler.jsonc`. The email has no customer details.
+- No email is sent for a new order. The owner looks at the Orders page, and customers are asked to send their order on WhatsApp.
 - For local use: `npx wrangler dev --var ADMIN_PASSWORD:any-long-local-password`.
 - Ordering, tracking and wrong passwords are rate limited per visitor.
 
@@ -113,7 +110,7 @@ needs a new font file under a new name, because browsers keep fonts for a year. 
 
 Not done yet, and only with the owner's approval.
 
-1. The owner reads the policy pages, sends a test email from the admin, and places one test order that arrives by email.
+1. The owner reads the policy pages and places one test order.
 2. Note the current settings of the live Cloudflare Pages project and keep that project.
 3. Create a separate production Worker and D1 database, apply the migrations, set the secrets.
 4. Move the `shree-products.com` custom domain from the Pages project to the production Worker.

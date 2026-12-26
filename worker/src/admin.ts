@@ -3,7 +3,6 @@
 
 import { canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
-import { alertState, sendTest } from "./alert";
 import { photoResponse } from "./photo";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
@@ -100,7 +99,6 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
   }
   const filter = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 
-  const alerts = await alertState(env);
   const [orders, total, counts] = await env.DB.batch([
     env.DB.prepare(
       `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.created_at AS createdAt, o.confirmed_at IS NOT NULL AS confirmed,
@@ -120,7 +118,6 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
     page,
     pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)),
     matching,
-    alerts,
   });
 }
 
@@ -311,11 +308,6 @@ export async function moderateReview(request: Request, env: Env, id: string): Pr
   if (done.meta.changes !== 1) throw new HttpError(404, "No such review.");
   if (body.removePhoto === true) await env.DB.prepare("DELETE FROM review_photos WHERE review_id = ?1").bind(id).run();
   return listAllReviews(request, env);
-}
-
-/** Sends one email now and says what happened, so the owner can see why alerts do not arrive. */
-export async function testAlert(request: Request, env: Env): Promise<Response> {
-  return json({ problem: await sendTest(env, new URL(request.url).origin) });
 }
 
 /** Totals for the last 30 days: visits come from the counts, orders from the orders themselves. */

@@ -29,16 +29,16 @@ function withPageHeaders(response: Response, url: URL): Response {
   return out;
 }
 
-type Handler = (request: Request, env: Env, param: string, ctx: ExecutionContext) => Promise<Response>;
+type Handler = (request: Request, env: Env, param: string) => Promise<Response>;
 
 // Path pattern -> method -> handler. HEAD is answered for every GET route.
 // Every /api/admin route except login goes through admin.guard.
 const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/health$/, { GET: async () => json({ ok: true }) }],
   [/^\/api\/products$/, { GET: (_request, env) => listProducts(env) }],
-  [/^\/api\/orders$/, { POST: (request, env, _param, ctx) => placeOrder(request, env, ctx) }],
+  [/^\/api\/orders$/, { POST: placeOrder }],
   [/^\/api\/orders\/track$/, { POST: trackOrder }],
-  [/^\/api\/orders\/cancel$/, { POST: (request, env, _param, ctx) => cancelOrder(request, env, ctx) }],
+  [/^\/api\/orders\/cancel$/, { POST: cancelOrder }],
   [/^\/api\/reviews$/, { GET: listReviews, POST: addReview }],
   [/^\/api\/reviews\/([0-9a-f-]{36})\/photo$/, { GET: reviewPhoto }],
   [/^\/api\/admin\/reviews\/([0-9a-f-]{36})\/photo$/, { GET: admin.guard(admin.pendingPhoto) }],
@@ -55,7 +55,6 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/remove-details$/, { POST: admin.guard(admin.removeDetails) }],
   [/^\/api\/admin\/reviews$/, { GET: admin.guard(admin.listAllReviews) }],
   [/^\/api\/admin\/reviews\/([0-9a-f-]{36})$/, { PATCH: admin.guard(admin.moderateReview) }],
-  [/^\/api\/admin\/test-email$/, { POST: admin.guard(admin.testAlert) }],
   [/^\/api\/admin\/numbers$/, { GET: admin.guard(admin.getNumbers) }],
   [/^\/api\/admin\/variants$/, { GET: admin.guard(admin.listVariants) }],
   [/^\/api\/admin\/variants\/([a-z0-9-]{1,40})$/, { PATCH: admin.guard(admin.editVariant) }],
@@ -84,7 +83,7 @@ async function handlePage(request: Request, env: Env, url: URL): Promise<Respons
   return renderPage(request, env, url);
 }
 
-async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
   for (const [pattern, methods] of ROUTES) {
     const match = pattern.exec(url.pathname);
     if (!match) continue;
@@ -97,14 +96,14 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     // Changes are accepted only from this site's own pages.
     const origin = request.headers.get("origin");
     if (method !== "GET" && origin && origin !== url.origin) return json({ error: "Not allowed." }, 403);
-    const response = await handler(request, env, match[1] ?? "", ctx);
+    const response = await handler(request, env, match[1] ?? "");
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
   return json({ error: "Not found." }, 404);
 }
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) {
       try {
@@ -116,7 +115,7 @@ export default {
     }
 
     try {
-      return await handleApi(request, env, ctx, url);
+      return await handleApi(request, env, url);
     } catch (error) {
       if (error instanceof HttpError) return json({ error: error.message }, error.status);
       console.error("api_error", url.pathname, error instanceof Error ? error.message : String(error));
