@@ -320,7 +320,7 @@ test("UI-52 photos that arrive late do not move the page, and a menu link still 
     held = hold();
     await page.goto(path, { waitUntil: "commit" });
     await expect(page.locator("footer")).toBeAttached();
-    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(700); // the fonts; Safari never reports them ready while photos are held back
     const before = await height();
     release();
     await page.waitForLoadState("load");
