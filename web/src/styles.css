@@ -87,8 +87,9 @@ h2 + .lede { margin-top: 10px; }
 .hero-photo .pic:nth-child(2) { top: 1%; right: 1%; width: 46%; }
 .hero-photo .pic:nth-child(3) { right: 0; bottom: 3%; width: 38%; }
 .pic { display: block; }
-.pic img { width: 100%; }
-.pic-pouch img { border-radius: 10px; box-shadow: 0 10px 24px rgb(16 41 26 / .28); }
+/* The full space is kept before a photo arrives. If the page grew instead, Safari would stop scrolling halfway. */
+.pic img { width: 100%; aspect-ratio: 1; }
+.pic-pouch img { aspect-ratio: 800 / 1090; border-radius: 10px; box-shadow: 0 10px 24px rgb(16 41 26 / .28); }
 
 .points { display: grid; gap: 14px; margin-top: 0; padding-block: 30px; list-style: none; }
 .points li { display: grid; }
@@ -135,6 +136,7 @@ h2 + .lede { margin-top: 10px; }
 .discovery-text > .btn { margin-top: 18px; }
 .discovery-done { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 18px; font-weight: 600; }
 .discovery-photos { display: grid; grid-template-columns: 1fr 1fr; place-items: center; gap: 12px; }
+.discovery-photos .pic { width: 100%; }
 .discovery-photos .pic-pouch { width: 62%; }
 
 .story { padding-block: var(--section); background: var(--leaf); color: #fff; }

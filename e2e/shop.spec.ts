@@ -307,6 +307,38 @@ test("UI-51 a section link still opens in place when the browser jumps to the to
   await expect(heading).not.toBeInViewport();
 });
 
+test("UI-52 photos that arrive late do not move the page, and a menu link still gets there", async ({ page }) => {
+  let release = () => {};
+  const hold = () => new Promise<void>((resolve) => (release = resolve));
+  let held = hold();
+  await page.route("**/images/**", async (route) => {
+    await held;
+    await route.continue().catch(() => undefined); // the test may already have left the page
+  });
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  for (const path of ["/", "/fruit/dried-banana-sukeli", "/fruit/dried-chikku", "/about"]) {
+    held = hold();
+    await page.goto(path, { waitUntil: "commit" });
+    await expect(page.locator("footer")).toBeAttached();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await height();
+    release();
+    await page.waitForLoadState("load");
+    for (const img of await page.locator("main img").all()) await img.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    expect(await height(), path).toBe(before);
+  }
+  held = hold();
+  await page.goto("/", { waitUntil: "commit" });
+  await page.getByRole("navigation", { name: "Contact" }).getByRole("link", { name: "Bulk orders" }).waitFor();
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Questions" }).click();
+  await page.waitForTimeout(100);
+  release(); // while the page is on its way
+  await expect(page.getByRole("heading", { name: "Questions people ask us" })).toBeInViewport();
+});
+
 test("UI-28 fast clicks are all counted while a second tab is open", async ({ page, context }) => {
   const other = await context.newPage();
   await other.goto("/");
