@@ -4,7 +4,7 @@ import { ADDRESS_OPEN, type OrderStatus, type TrackStep } from "../../../shared/
 import { formatRupees } from "../../../shared/pricing";
 import { ApiError, cancelOrder, sendReview, trackOrder, type Tracking } from "../api";
 import { MESSAGES } from "../content";
-import { OrderCode, OrderLines, PhotoPicker, Problem, WhatsApp } from "../parts";
+import { CopyText, OrderLines, PhotoPicker, Problem, WhatsApp } from "../parts";
 import { usePageTitle } from "../router";
 
 const STEP_TEXT: Record<TrackStep, string> = {
@@ -67,7 +67,7 @@ export function TrackPage({ code: given }: { code?: string }) {
                 autoCapitalize="characters"
                 autoComplete="off"
                 required
-                maxLength={20}
+                maxLength={40}
               />
               <p id="t-code-help" className="hint">
                 It looks like SP-1225-ABCD.
@@ -75,7 +75,7 @@ export function TrackPage({ code: given }: { code?: string }) {
             </div>
             <div className="field">
               <label htmlFor="t-phone">Mobile number used for the order</label>
-              <input id="t-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel-national" required maxLength={16} />
+              <input id="t-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel-national" required maxLength={24} />
             </div>
             <Problem>{problem}</Problem>
             <button type="submit" className="btn" disabled={busy}>
@@ -106,7 +106,7 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
   const [title, text] = order.status === "pending" && found.confirmed ? AWAITING_PAYMENT : NOW[order.status];
   return (
     <section className="panel" aria-label="Order status">
-      <OrderCode code={order.code} />
+      <CopyText text={order.code} name="order number" />
       <div aria-live="polite">
         <h2>{title}</h2>
         <p>{text}</p>

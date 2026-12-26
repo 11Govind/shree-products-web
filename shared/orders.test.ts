@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canMove, checkCustomer, normalisePhone, waLink, whatsappOrderText } from "./orders";
+import { canMove, checkCustomer, greetingName, normalisePhone, readOrderCode, waLink, whatsappOrderText } from "./orders";
 
 const good = { name: " Asha  Hegde ", phone: "+91 98765-43210", addressLine1: "1 Main Road", addressLine2: "", city: "Honnavar", state: "Karnataka", pincode: "581 334" };
 
@@ -33,5 +33,22 @@ describe("status moves", () => {
     expect(canMove("paid", "pending")).toBe(true);
     expect(canMove("pending", "delivered")).toBe(false);
     expect(canMove("refunded", "paid")).toBe(false);
+  });
+});
+
+describe("what customers really type", () => {
+  it("reads a phone and PIN code in every usual form, also in Indian-language digits", () => {
+    for (const phone of ["0091 98765 43210", "+91 09876543210", "(+91) 98765-43210", "೯೮೭೬೫೪೩೨೧೦", "९८७६५ ४३२१०", "௯௮௭௬௫௪௩௨௧௦"]) expect(normalisePhone(phone), phone).toBe("9876543210");
+    expect(normalisePhone("9198765432")).toBe("9198765432"); // a mobile number that starts with 91
+    expect(normalisePhone("98765 4321")).toBe("987654321"); // too short stays wrong
+    expect(checkCustomer({ pincode: "೫೮೧ ೩೩೪" }).customer.pincode).toBe("581334");
+  });
+  it("finds the order number in whatever was pasted", () => {
+    for (const text of ["SP-1226-Q7Y9", "sp1226q7y9", " sp 1226 q7y9 ", "SP–1226–Q7Y9", "Order number SP-1226-Q7Y9", "#SP-1226-Q7Y9.", "SP-೧೨೨೬-Q7Y9"]) expect(readOrderCode(text), text).toBe("SP-1226-Q7Y9");
+    for (const text of ["", "1226-Q7Y9", "SP-1226-Q7Y", "SP-1226-Q7Y99", null]) expect(readOrderCode(text)).toBeNull();
+  });
+  it("greets people by the name they use", () => {
+    const names = { "Asha Rao": "Asha", Govind: "Govind", "K. S. Rao": "K. S. Rao", "K Suresh": "K Suresh", "K.S.N. Murthy": "K.S.N. Murthy", "Dr. Anand Bhat": "Dr. Anand Bhat", "Smt Lakshmi": "Smt Lakshmi", "Shrinivas Hegde": "Shrinivas", "ಉಮಾ ಭಟ್": "ಉಮಾ" };
+    for (const [name, greeting] of Object.entries(names)) expect(greetingName(name), name).toBe(greeting);
   });
 });

@@ -97,6 +97,9 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
   the location, and it is stored in D1 (`review_photos`). It shows only after approval, and can be deleted on its own.
 - An order can have one photo at any step (`order_photos`). It shows on the tracking page and at `/photo/<random>`, which
   the WhatsApp message links to. A new photo gets a new link. WhatsApp links cannot attach a picture, so the link shows as a preview.
+- The message for a confirmed order has the UPI ID and a link to `/pay/<order number>/<amount>`, which shows a code to scan and opens a UPI app.
+  The page works only while that order waits for that amount: not before it is confirmed, and not once it is paid or cancelled.
+  The UPI ID is `UPI_ID` in `shared/payment.ts`. It is a made-up one for now, and the page says so.
 - "Remove customer details" on a finished order deletes the name, phone and address and keeps what was sold.
 - No email is sent for a new order. The owner looks at the Orders page, and customers are asked to send their order on WhatsApp.
 - For local use: `npx wrangler dev --var ADMIN_PASSWORD:any-long-local-password`.
@@ -112,7 +115,7 @@ needs a new font file under a new name, because browsers keep fonts for a year. 
 
 Not done yet, and only with the owner's approval.
 
-1. The owner reads the policy pages and places one test order.
+1. Put the real UPI ID in `shared/payment.ts` and pay ₹1 to it once. The owner reads the policy pages and places one test order.
 2. Note the current settings of the live Cloudflare Pages project and keep that project.
 3. Create a separate production Worker and D1 database, apply the migrations, set the secrets.
 4. Move the `shree-products.com` custom domain from the Pages project to the production Worker.

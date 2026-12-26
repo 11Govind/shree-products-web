@@ -1,7 +1,8 @@
 // Placing and tracking orders. Orders are saved in D1 before the customer is
 // sent to WhatsApp, so an order is never lost if the message is not sent.
 
-import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt, type TrackStep } from "../../shared/orders";
+import { checkCustomer, normalisePhone, readOrderCode, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt, type TrackStep } from "../../shared/orders";
+import type { Payment } from "../../shared/payment";
 import type { Quote } from "../../shared/pricing";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
@@ -198,10 +199,10 @@ function insertItems(env: Env, orderId: string, lines: OrderLine[], variantIds: 
 }
 
 async function findByCodeAndPhone(env: Env, body: Record<string, unknown>): Promise<OrderRow> {
-  const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+  const code = readOrderCode(body.code);
   const phone = normalisePhone(body.phone);
   // Orders whose details were removed have an empty phone, so an empty one must never match.
-  const row = /^[6-9]\d{9}$/.test(phone)
+  const row = code && /^[6-9]\d{9}$/.test(phone)
     ? await env.DB.prepare("SELECT * FROM orders WHERE code = ?1 AND phone = ?2").bind(code, phone).first<OrderRow>()
     : null;
   if (!row) throw new HttpError(404, "No order matches that number and mobile number.");
@@ -243,6 +244,12 @@ async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown
     steps: TRACK_STEPS.map((step, i) => ({ step, done: i <= reached, at: i <= reached ? (times.get(step) ?? null) : null })),
     reviewable: (items?.results ?? []).map((p) => ({ ...p, reviewed: p.reviewed === 1 })),
   };
+}
+
+/** Paid, cancelled, unknown and changed amounts all look the same from outside. */
+export async function isAwaitingPayment(env: Env, { code, amountPaise }: Payment): Promise<boolean> {
+  const sql = "SELECT 1 FROM orders WHERE code = ?1 AND total_paise = ?2 AND status = 'pending' AND confirmed_at IS NOT NULL";
+  return (await env.DB.prepare(sql).bind(code, amountPaise).first()) !== null;
 }
 
 /** Needs both the order code and the mobile number it was placed with. */

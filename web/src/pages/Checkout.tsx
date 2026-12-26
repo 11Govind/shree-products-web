@@ -121,7 +121,7 @@ export function CheckoutPage() {
         <div className="fields">
           <h2 className="h-small">Your details</h2>
           {field("name", "Full name", { autoComplete: "name", maxLength: 80 })}
-          {field("phone", "Mobile number", { type: "tel", inputMode: "tel", autoComplete: "tel-national", maxLength: 16 }, "We confirm your order on WhatsApp on this number.")}
+          {field("phone", "Mobile number", { type: "tel", inputMode: "tel", autoComplete: "tel-national", maxLength: 24 }, "We confirm your order on WhatsApp on this number.")}
           <h2 className="h-small">Where to send it</h2>
           {field("pincode", "PIN code", { inputMode: "numeric", autoComplete: "postal-code", maxLength: 7 })}
           {field("addressLine1", "House, street", { autoComplete: "address-line1", maxLength: 200 })}

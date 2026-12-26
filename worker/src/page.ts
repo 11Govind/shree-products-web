@@ -5,8 +5,10 @@
 import { ADDRESS, BRAND, FSSAI, HERO_SIZES, INSTAGRAM, INTRO, MAKER, PAGES, PHONE_DISPLAY, questions, sugarNote, TAGLINE, WHATSAPP } from "../../shared/facts";
 import { formatRupees } from "../../shared/pricing";
 import { deliveryRule, packsOf, priceList, type Catalogue, type Pack } from "../../shared/catalogue";
+import { payPath, readPayPath, UPI_ID } from "../../shared/payment";
 import { catalogue } from "./catalogue";
 import type { Env } from "./http";
+import { isAwaitingPayment } from "./orders";
 import { photoResponse } from "./photo";
 
 /** The only address search engines may list. Every other host, such as the preview, stays out. */
@@ -28,7 +30,7 @@ interface Page {
   /** Loads the hero photo early, in the size the page will choose. */
   hero?: boolean;
   /** The picture in the preview when the link is shared, instead of the usual card. */
-  picture?: string;
+  picture?: { address: string; type: string; about: string };
 }
 
 function organisation(origin: string) {
@@ -167,7 +169,17 @@ async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
   const token = /^\/photo\/([0-9a-f]{32})$/.exec(path)?.[1];
   if (token && (await env.DB.prepare("SELECT 1 FROM order_photos WHERE token = ?1").bind(token).first())) {
     const picture = `${url.origin}/photo/${token}.jpg`;
-    return { status: 200, title: `Your order | ${BRAND}`, description: "A photo from us in Honnavar.", listed: false, data: [], picture, content: `<h1>Your order</h1><p><img src="${picture}" alt="Your order"></p>${contact}` };
+    return { status: 200, title: `Your order | ${BRAND}`, description: "A photo from us in Honnavar.", listed: false, data: [], picture: { address: picture, type: "image/jpeg", about: "Your order" }, content: `<h1>Your order</h1><p><img src="${picture}" alt="Your order"></p>${contact}` };
+  }
+  const payment = readPayPath(path);
+  if (payment && (await isAwaitingPayment(env, payment))) {
+    const total = formatRupees(payment.amountPaise);
+    const picture = `${url.origin}${payPath(payment)}.png`;
+    return {
+      status: 200, title: `Pay ${total} by UPI | ${BRAND}`, description: `To ${MAKER}, for order ${payment.code}. Tap to pay, or scan the code.`, listed: false, data: [],
+      picture: { address: picture, type: "image/png", about: "Code to scan" },
+      content: `<h1>Pay ${total} by UPI</h1><p>To ${UPI_ID}, for order ${payment.code}.</p><p><img src="${picture}" width="280" height="280" alt="Code to scan"></p>${contact}`,
+    };
   }
   return notFound;
 }
@@ -198,7 +210,7 @@ export async function renderPage(request: Request, env: Env, url: URL): Promise<
     meta("og:description", description),
     meta("og:url", address),
     ...(page.picture
-      ? [meta("og:image", page.picture), meta("og:image:type", "image/jpeg"), meta("og:image:alt", "Your order")]
+      ? [meta("og:image", page.picture.address), meta("og:image:type", page.picture.type), meta("og:image:alt", page.picture.about)]
       : [
           meta("og:image", `${url.origin}/images/share-card.jpg`),
           meta("og:image:width", "1200"),

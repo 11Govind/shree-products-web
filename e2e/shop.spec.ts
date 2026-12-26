@@ -139,7 +139,7 @@ test("UI-20 order from the home page to confirmation, then track it", async ({ p
 
   await expect(page).toHaveURL(/\/order\/SP-\d{4}-[A-Z2-9]{4}$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Asha.");
-  const code = (await page.locator(".order-code strong").textContent())!;
+  const code = (await page.locator(".copy-text strong").textContent())!;
   const wa = await page.getByRole("link", { name: "Send order on WhatsApp" }).getAttribute("href");
   const text = decodeURIComponent(wa!.split("?text=")[1]!);
   expect(wa).toContain("https://wa.me/917899257995?");
@@ -171,7 +171,7 @@ test("UI-21 losing the connection keeps the form, and trying again orders once",
   await expect(page.getByRole("alert")).toContainText("No connection");
   await page.unroute("**/api/orders");
   await page.getByRole("button", { name: /Place order/ }).click();
-  await expect(page.locator(".order-code strong")).toHaveText(first);
+  await expect(page.locator(".copy-text strong")).toHaveText(first);
 });
 
 test("UI-22 a lost reply, then leaving checkout and correcting the address, still makes one order", async ({ page }) => {
@@ -190,7 +190,7 @@ test("UI-22 a lost reply, then leaving checkout and correcting the address, stil
   await page.getByRole("link", { name: /Checkout/ }).click();
   await page.getByLabel("House, street").fill("2 Right Road");
   await page.getByRole("button", { name: /Place order/ }).click();
-  await expect(page.locator(".order-code strong")).toHaveText(first);
+  await expect(page.locator(".copy-text strong")).toHaveText(first);
   await expect(page.getByText("2 Right Road")).toBeVisible();
 
   // The next order is a new one.
@@ -200,7 +200,7 @@ test("UI-22 a lost reply, then leaving checkout and correcting the address, stil
   await expect(page.getByLabel("House, street")).toHaveValue(""); // forgotten once ordered
   await fillCheckout(page, "Correct Test", "9876500003");
   await page.getByRole("button", { name: /Place order/ }).click();
-  await expect(page.locator(".order-code strong")).not.toHaveText(first);
+  await expect(page.locator(".copy-text strong")).not.toHaveText(first);
 });
 
 test("UI-23 every page has its own title, and focus starts at its heading", async ({ page }) => {
@@ -513,14 +513,14 @@ test("UI-40 the order number can be copied, also where the browser does not allo
   await page.goto("/checkout");
   await fillCheckout(page, "Copy Test", "9876500010");
   await page.getByRole("button", { name: /Place order/ }).click();
-  const code = (await page.locator(".order-code strong").textContent())!;
+  const code = (await page.locator(".copy-text strong").textContent())!;
   const copy = page.getByRole("button", { name: "Copy order number" });
   await copy.click();
   await expect(page.getByRole("status")).toHaveText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
 
   // Clicking the number selects all of it, with nothing before or after.
-  await page.locator(".order-code strong").click();
+  await page.locator(".copy-text strong").click();
   expect(await page.evaluate(() => getSelection()!.toString())).toBe(code);
 
   const { order: o } = await (await order(request)).json();
@@ -617,16 +617,16 @@ test("UI-45 the owner adds an order photo, sends it on WhatsApp, and the custome
   await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByRole("status")).toHaveText("Photo saved. Message on WhatsApp now includes it.");
   await expect(page.getByLabel("Private note")).toHaveValue("typed first");
-  const link = /Photo of your order: (http\S+\/photo\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
+  const link = /Have a look at your order: (http\S+\/photo\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
   // A new order can have one too, and the owner can still type the UPI details at the end.
   const { order: fresh } = await (await order(request)).json();
   await page.goto(`/admin/orders/${fresh.code}`);
   await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByRole("status")).toContainText("Photo saved.");
-  expect(await message()).toMatch(/for payment\.\n\nPhoto of your order: \S+$/);
+  expect(await message()).toMatch(/for payment\.\n\nHave a look at your order: \S+$/);
   await page.getByRole("button", { name: "Confirm order" }).click();
   await expect(page.getByRole("status")).toContainText("Order confirmed.");
-  expect(await message()).toMatch(/\.\n\nPhoto of your order: \S+\n\nPlease pay by UPI to: $/);
+  expect(await message()).toContain(`The total is ₹480.\n\nPlease pay by UPI to: shreeproducts@dummy\nOr open this to pay or scan the code: ${new URL(page.url()).origin}/pay/${fresh.code}/480\n\nHave a look at your order: `);
   await page.getByRole("button", { name: "Copy photo to paste in WhatsApp" }).click();
   await expect(page.getByRole("status")).toContainText("Photo copied.");
   expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain("image/png");
@@ -665,4 +665,94 @@ test("UI-46 a review photo has time to arrive over a slow connection", async ({ 
   await expect(page.getByRole("alert")).toHaveCount(0);
   arrive();
   await expect(page.locator(".review-form").getByRole("status")).toContainText("Thank you.");
+});
+
+test("UI-47 the payment page works only while the order waits for that amount", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json(); // ₹480
+  const pay = `/pay/${o.code}/480`;
+  const closed = async (path: string, why: string) => {
+    for (const address of [path, `${path}.png`]) expect((await request.get(address)).status(), `${why}: ${address}`).toBe(404);
+  };
+  await closed(pay, "not confirmed yet");
+  await request.post(`/api/admin/orders/${o.code}/confirm`, { headers, data: { totalPaise: o.totalPaise } });
+  for (const path of [`/pay/${o.code}/1`, `/pay/${o.code}/0`, `/pay/${o.code}/4e2`, "/pay/SP-0101-AAAA/480"]) await closed(path, "wrong amount or order");
+
+  const picture = await request.get(`${pay}.png`);
+  expect(picture.headers()["content-type"]).toBe("image/png");
+  expect(picture.headers()["cache-control"]).toBe("no-store");
+  const html = await (await request.get(`/pay/${o.code.toLowerCase()}/480.00`)).text();
+  expect(html).toContain(`${pay}.png"`);
+  await page.goto(pay);
+  await expect(page.getByRole("heading", { name: "Pay ₹480 by UPI" })).toBeVisible();
+  await expect(page.getByText("This is only a test.")).toBeVisible();
+  await expect(page.getByText("shreeproducts@dummy")).toBeVisible();
+  await expect(page.getByAltText(/Code to scan/)).toBeVisible();
+  expect(await page.locator(".pay-app").getAttribute("href")).toBe(`upi://pay?pa=shreeproducts@dummy&pn=Shree%20Products&am=480.00&cu=INR&tn=${o.code}`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "pending", to: "paid" } });
+  await closed(pay, "already paid");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Please don't pay here" })).toBeVisible();
+  await expect(page.getByText("shreeproducts@dummy")).toHaveCount(0);
+});
+
+/** What Google Translate does: every piece of text is replaced by its own copy. */
+const translatePage = (page: Page) =>
+  page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    while (walker.nextNode()) if (!/SCRIPT|STYLE/.test(walker.currentNode.parentElement!.tagName)) texts.push(walker.currentNode as Text);
+    for (const text of texts) {
+      const copy = document.createElement("font");
+      copy.textContent = text.data;
+      text.replaceWith(copy);
+    }
+  });
+
+test("UI-48 numbers and prices stay right on a page translated by Google", async ({ page }) => {
+  await page.goto("/");
+  await add(page, "Papaya").click();
+  await translatePage(page);
+  await page.getByRole("button", { name: "One more pack of Papaya" }).click();
+  await expect(page.locator(".orderbar")).toContainText("2 packs, ₹380");
+  await expect(page.locator(".bar .btn")).toContainText("2");
+  await page.goto("/fruit/dried-papaya");
+  await translatePage(page);
+  await page.getByRole("button", { name: "One more pack of Papaya" }).click();
+  await expect(page.locator(".with-delivery")).toContainText("Your order: 3 packs, ₹530");
+  await expect(page.locator(".with-delivery")).toContainText("One more pack and delivery is free.");
+  await page.goto("/cart");
+  await translatePage(page);
+  await page.getByRole("button", { name: "One more pack of Papaya" }).click();
+  await expect(page.locator(".totals")).toContainText("Subtotal, 4 packs");
+  await expect(page.locator(".panel .btn")).toHaveText("Checkout, ₹600");
+  await expect(page.locator(".meter")).toContainText("Delivery is free on this order.");
+});
+
+test("UI-49 a page that cannot be shown says so instead of staying empty", async ({ page }) => {
+  await page.route("**/assets/Admin-*.js", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Please open this page again." })).toBeVisible();
+  await page.unroute("**/assets/Admin-*.js");
+  await page.getByRole("button", { name: "Open again" }).click();
+  await expect(page.getByLabel("Password")).toBeVisible();
+});
+
+test("UI-50 saving one price keeps the others the owner has typed", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Prices and stock" }).click();
+  const [pineapple, papaya] = ["Dried Pineapple", "Dried Papaya"].map((name) => page.getByLabel(`Price of ${name} in rupees`));
+  const save = (name: string) => page.locator(".ad-packs li").filter({ hasText: name }).getByRole("button", { name: "Save price" });
+  await papaya!.fill("155");
+  await pineapple!.fill("165");
+  await save("Dried Pineapple").click();
+  await expect(page.getByRole("status")).toHaveText("Dried Pineapple now costs ₹165.");
+  await expect(papaya!).toHaveValue("155");
+  await pineapple!.fill("160");
+  await save("Dried Pineapple").click();
+  await expect(page.getByRole("status")).toHaveText("Dried Pineapple now costs ₹160.");
 });

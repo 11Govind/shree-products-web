@@ -2,12 +2,14 @@
 // fonts are sent straight from the ASSETS binding: they do not run this code
 // or count toward the free plan's daily requests (see wrangler.jsonc).
 
+import { readPayPath } from "../../shared/payment";
 import * as admin from "./admin";
 import { listProducts } from "./catalogue";
 import { countEvent } from "./counts";
 import { HttpError, json, type Env } from "./http";
 import { addReview, cancelOrder, listReviews, placeOrder, reviewPhoto, trackOrder } from "./orders";
 import { orderPhoto, renderPage, robots, sitemap } from "./page";
+import { qrResponse } from "./qr";
 
 // Pages are sent by this Worker. web/public/_headers covers the static files.
 const PAGE_HEADERS: Record<string, string> = {
@@ -65,7 +67,7 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
 const LOOKS_LIKE_FILE = /\/[^/]+\.[A-Za-z0-9]{1,8}$/;
 
 /** Phones like to start with a capital letter: "/Admin" is /admin. Order numbers are capitals. */
-const tidyPath = (path: string): string => path.toLowerCase().replace(/^\/{2,}/, "/").replace(/^(\/order\/|\/admin\/orders\/)([a-z0-9-]+)/, (_, start: string, code: string) => start + code.toUpperCase());
+const tidyPath = (path: string): string => path.toLowerCase().replace(/^\/{2,}/, "/").replace(/^(\/order\/|\/pay\/|\/admin\/orders\/)([a-z0-9-]+)/, (_, start: string, code: string) => start + code.toUpperCase());
 
 async function handlePage(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -76,11 +78,13 @@ async function handlePage(request: Request, env: Env, url: URL): Promise<Respons
   if (url.pathname === "/index.html") return Response.redirect(new URL("/", url).href, 301);
   const photo = /^\/photo\/([0-9a-f]{32})\.jpg$/.exec(url.pathname)?.[1];
   if (photo) return orderPhoto(env, photo);
-  if (LOOKS_LIKE_FILE.test(url.pathname)) {
+  const path = tidyPath(url.pathname);
+  const payment = readPayPath(path.replace(/\.png$/, ""));
+  if (payment && url.pathname.endsWith(".png")) return qrResponse(env, payment);
+  if (!payment && LOOKS_LIKE_FILE.test(url.pathname)) {
     const file = await env.ASSETS.fetch(request);
     return file.status === 404 ? new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;
   }
-  const path = tidyPath(url.pathname);
   // The address is joined as text: resolving "//other.site/x" as a link would leave this site.
   if (path !== url.pathname) return Response.redirect(url.origin + path + url.search, 301);
   return renderPage(request, env, url);

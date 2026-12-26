@@ -1,3 +1,5 @@
+import { plainDigits } from "./orders";
+
 // Suggests a state from the first digits of a PIN code. Only ranges that
 // belong to a single state are listed; for the rest nothing is suggested.
 // The customer can always choose another state.
@@ -25,7 +27,7 @@ const BY_PREFIX: Record<string, string> = {
 };
 
 export function stateForPincode(pincode: string): string {
-  const pin = pincode.replace(/\s/g, "");
+  const pin = plainDigits(pincode).replace(/\s/g, "");
   if (!/^[1-9]\d{5}$/.test(pin)) return "";
   return BY_PREFIX[pin.slice(0, 3)] ?? BY_PREFIX[pin.slice(0, 2)] ?? "";
 }
