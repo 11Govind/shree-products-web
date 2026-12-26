@@ -10,6 +10,9 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
 
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await page.getByRole("link", { name: /new orders? to confirm/ }).click();
+  await expect(page.getByRole("button", { name: /^New \d/ })).toHaveAttribute("aria-pressed", "true");
   await page.getByLabel("Search orders").fill(o.code);
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("link", { name: o.code }).click();
@@ -39,13 +42,14 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await page.getByRole("button", { name: "Start packing" }).click();
   await page.getByLabel("India Post tracking number").fill("EK1IN");
   await page.getByRole("button", { name: "Mark as shipped" }).click();
+  await expect(page.getByText("Changed: tracking number")).toBeVisible();
   await page.getByRole("button", { name: "Mark as delivered" }).click();
   await expect(page.getByRole("status")).toHaveText("Order is now delivered.");
   await page.reload();
   await expect(page.getByText("Shipped → Delivered")).toBeVisible();
   await expect(page.getByLabel("Private note")).toHaveValue("Call after 6pm");
 
-  await page.getByRole("link", { name: "Prices and stock" }).click();
+  await page.getByRole("link", { name: /stock$/i }).click();
   await page.getByLabel("Price of Dried Papaya in rupees").fill("155");
   await page.getByRole("listitem").filter({ hasText: "Dried Papaya" }).getByRole("button", { name: "Save price" }).click();
   await expect(page.getByRole("status")).toHaveText("Dried Papaya now costs ₹155.");

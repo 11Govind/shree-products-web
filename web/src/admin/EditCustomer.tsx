@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react";
 import { INDIAN_STATES, type Customer, type CustomerField } from "../../../shared/orders";
 import { api, ApiError } from "../api";
 import { Problem } from "../parts";
-import { reason, type OrderDetail, type SignedOut } from "./Admin";
+import { reason, type SignedOut } from "./common";
+import type { OrderDetail } from "./Order";
 
 const FIELDS: Array<[CustomerField, label: string, max: number]> = [
   ["name", "Name", 80],

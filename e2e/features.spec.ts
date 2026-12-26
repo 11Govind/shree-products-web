@@ -131,15 +131,15 @@ test("REV-01 only a delivered order can be reviewed, once per fruit, and only ap
 
 test("ADM-22 numbers add up visits and paid orders", async ({ request }) => {
   const headers = await signIn(request);
-  const read = async () => (await request.get("/api/admin/numbers", { headers })).json();
+  const read = async () => (await request.get("/api/admin/analytics", { headers })).json();
   const before = await read();
   await request.post("/api/count", { data: { event: "cart" } });
   const { order: o } = await (await order(request)).json();
   await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "pending", to: "paid" } });
   const after = await read();
-  expect(after.events.cart - (before.events.cart ?? 0)).toBe(1);
-  expect(after.orders.placed - before.orders.placed).toBe(1);
-  expect(after.orders.takingsPaise - before.orders.takingsPaise).toBe(48000);
+  expect(after.visits.cart - (before.visits.cart ?? 0)).toBe(1);
+  expect(after.now.placed - before.now.placed).toBe(1);
+  expect(after.now.fruitPaise + after.now.deliveryPaise - before.now.fruitPaise - before.now.deliveryPaise).toBe(48000);
 });
 
 test("ADM-24 the owner can change the phone and address until the parcel is sent", async ({ request }) => {
@@ -277,16 +277,24 @@ test("ADM-26 a refund is never the next step: it is apart, asks first and needs 
   await page.goto(`/admin/orders/${o.code}`);
   await expect(page.getByText("Delivered. This order is complete.")).toBeVisible();
   await expect(page.locator(".ad-actions .btn")).toHaveCount(0); // no big button after the last step
-  const refund = page.getByRole("button", { name: "Record a refund" });
+  await page.getByRole("button", { name: "Record a refund" }).click();
+  await expect(page.getByLabel("Amount sent back, ₹")).toHaveValue("480");
+  await page.getByLabel("Amount sent back, ₹").fill("120");
+  await page.getByLabel("Reason (optional)").fill("One pack was damaged");
+  await page.getByLabel("UPI reference (optional)").fill("BACK1");
+  const save = page.getByRole("button", { name: "Save the refund" });
   page.once("dialog", (d) => void d.dismiss());
-  await refund.click();
-  await expect(page.locator(".badge")).toHaveText("Delivered");
+  await save.click();
+  await expect(page.locator(".pay")).toHaveText("Paid");
   page.once("dialog", (d) => {
-    expect(d.message()).toContain("Have you sent ₹480 back to the customer?");
+    expect(d.message()).toContain("Have you sent ₹120 back to the customer?");
     void d.accept();
   });
-  await refund.click();
-  await expect(page.locator(".badge")).toHaveText("Refunded");
+  await save.click();
+  await expect(page.locator(".pay")).toHaveText("Part refunded");
+  await expect(page.locator(".badge")).toHaveText("Delivered"); // the parcel has not moved
+  await expect(page.getByText("One pack was damaged")).toBeVisible();
+  await expect(page.getByLabel("Text, change it if you like")).toHaveValue(`Hello Test, this is Shree Products. We have sent ₹120 back to you for order ${o.code}. UPI reference: BACK1.`);
 });
 
 test("ADM-27 going back from an order returns to the same search and page of the list", async ({ page, request }) => {
@@ -295,6 +303,7 @@ test("ADM-27 going back from an order returns to the same search and page of the
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: /^Orders/ }).click();
   await page.getByLabel("Search orders").fill("pager test");
   const pager = page.locator(".ad-pager");
   await expect(pager).toContainText("Page 1 of 2, 27 orders");
@@ -306,11 +315,159 @@ test("ADM-27 going back from an order returns to the same search and page of the
   const codes = await rows.allTextContents();
   await rows.first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(codes[0]!);
-  await page.goBack();
+  await page.getByRole("link", { name: "Back to orders" }).click();
   await expect(page.getByLabel("Search orders")).toHaveValue("pager test");
   await expect(pager).toContainText("Page 2 of 2");
   // Orders that leave the list never leave the owner on an empty page.
   for (const code of codes) await request.post(`/api/admin/orders/${code}/status`, { headers, data: { from: "pending", to: "cancelled" } });
-  await page.getByRole("button", { name: /^New and unpaid/ }).click();
+  await page.getByRole("button", { name: /^New \d/ }).click();
   await expect(rows).toHaveCount(25);
+});
+
+test("ADM-28 a refund is checked on the server: never more than was paid, never twice", async ({ request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  const move = (from: string, to: string, more = {}) => request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to, ...more } });
+  expect((await move("pending", "refunded", { refundPaise: 1000 })).status()).toBe(400); // nothing was paid
+  await move("pending", "paid");
+  for (const refundPaise of [48001, 0, -100, 12.5, "120"]) expect((await move("paid", "refunded", { refundPaise })).status(), String(refundPaise)).toBe(400);
+  const both = await Promise.all([move("paid", "refunded", { refundPaise: 12000 }), move("paid", "refunded", { refundPaise: 12000 })]);
+  expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
+  const saved = await (await request.get(`/api/admin/orders/${o.code}`, { headers })).json();
+  expect(saved).toMatchObject({ status: "refunded", refundPaise: 12000, totalPaise: 48000 });
+  expect(saved.history[0].note).toBe("₹120 sent back");
+});
+
+test("ADM-29 the same UPI reference on a second order is questioned", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const [a, b] = [(await (await order(request)).json()).order, (await (await order(request)).json()).order];
+  const data = { from: "pending", to: "paid", paymentReference: `UTR-${a.code}` };
+  expect((await request.post(`/api/admin/orders/${a.code}/status`, { headers, data })).status()).toBe(200);
+  expect((await request.post(`/api/admin/orders/${b.code}/status`, { headers, data })).status()).toBe(409);
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await page.goto(`/admin/orders/${b.code}`);
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void (asked.length < 3 ? d.dismiss() : d.accept());
+  });
+  await page.getByRole("button", { name: "Mark as paid" }).click(); // no reference typed: asks, and stops
+  await expect(page.locator(".pay")).toHaveText("Not paid");
+  await page.getByLabel("UPI payment reference").fill(data.paymentReference);
+  await page.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(page.getByRole("alert")).toHaveText(`This UPI reference is already on ${a.code}.`);
+  await page.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(page.locator(".pay")).toHaveText("Paid");
+  await expect(page.locator(".ad-warn")).toContainText(a.code);
+  expect(asked[0]).toContain("Have you seen ₹480 arrive");
+  expect(asked[2]).toContain("Was it one payment for both orders?");
+});
+
+test("ADM-30 the list, the download and Analytics agree for the same days", async ({ request }) => {
+  const headers = await signIn(request);
+  const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const { order: o } = await (await order(request, { customer: { ...customer, name: "Ledger Test" } })).json();
+  await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "pending", to: "paid", paymentReference: o.code } });
+  await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "paid", to: "refunded", refundPaise: 10000 } });
+  const days = `from=${today}&to=${today}`;
+  const csv = await (await request.get(`/api/admin/orders.csv?${days}`, { headers })).text();
+  const rows = csv.trim().split("\r\n").map((line) => line.split('","').map((cell) => cell.replace(/^\ufeff?"|"$/g, "")));
+  const column = (name: string) => rows[0]!.indexOf(name);
+  const paid = rows.slice(1).filter((r) => r[column("Payment")] !== "Not paid");
+  const sum = (name: string) => Math.round(100 * paid.reduce((total, r) => total + Number(r[column(name)]), 0));
+  const { now, days: byDay } = await (await request.get(`/api/admin/analytics?${days}`, { headers })).json();
+  const list = await (await request.get(`/api/admin/orders?${days}`, { headers })).json();
+  expect(now.placed).toBe(rows.length - 1);
+  expect(list.matching).toBe(rows.length - 1);
+  expect([now.fruitPaise, now.deliveryPaise, now.refundPaise]).toEqual([sum("Subtotal"), sum("Delivery"), sum("Refund")]);
+  expect(byDay[0].paise).toBe(sum("Total") - sum("Refund"));
+
+  const only = async (query: string) => (await (await request.get(`/api/admin/orders?q=ledger&${query}`, { headers })).json()).matching;
+  expect(await only(`from=${today}`)).toBe(1);
+  expect(await only("from=2030-01-01")).toBe(0);
+  expect(await only("show=refunded")).toBe(1);
+  expect(await only("show=paid")).toBe(0);
+  expect(await only("show=refunded'--&from=1'&sort=code;--")).toBe(1); // nonsense is ignored
+  const nameless = await (await request.get(`/api/admin/orders.csv?q=ledger&names=0`, { headers })).text();
+  expect(nameless).toContain(o.code);
+  for (const secret of ["Ledger", "9876543210", "Test Street", "581334"]) expect(nameless).not.toContain(secret);
+  for (const bad of ["from=2026-02-30&to=2026-03-01", "from=2026-05-01&to=2026-04-01", "from=2001-01-01&to=2026-01-01"]) {
+    expect((await request.get(`/api/admin/analytics?${bad}`, { headers })).status(), bad).toBe(400);
+  }
+});
+
+test("ADM-31 a second open window never puts old details back", async ({ page, context, request }) => {
+  const { order: o } = await (await order(request)).json();
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await page.goto(`/admin/orders/${o.code}`);
+  const second = await context.newPage();
+  await second.goto(`/admin/orders/${o.code}`);
+  await second.getByLabel("India Post tracking number").fill("EK9IN");
+  await second.getByRole("button", { name: "Save details" }).click();
+  await expect(second.getByRole("status")).toHaveText("Details saved.");
+  await page.getByLabel("Private note").fill("Ring the bell");
+  await page.getByRole("button", { name: "Save details" }).click();
+  await expect(page.getByLabel("India Post tracking number")).toHaveValue("EK9IN");
+  await expect(page.getByLabel("Private note")).toHaveValue("Ring the bell");
+});
+
+test("ADM-32 the label and the bill show this order, and only to the owner", async ({ page, request }) => {
+  const { order: o } = await (await order(request)).json();
+  await page.goto(`/admin/orders/${o.code}/label`);
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await expect(page.getByText("12 Test Street")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator(".ad-label")).toContainText("PIN 581334");
+  await expect(page.locator(".ad-label")).toContainText(`Order ${o.code}, 3 packs`);
+  await page.getByRole("link", { name: "Back to the order" }).click();
+  await page.getByRole("link", { name: "Bill" }).click();
+  await expect(page.locator(".ad-paper")).toContainText("Not paid");
+  await expect(page.locator(".ad-paper .strong")).toContainText("₹480");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
+});
+
+test("ADM-33 what a review decision was, and when, is kept", async ({ request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"], ["shipped", "delivered"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await request.post("/api/reviews", { data: { code: o.code, phone: "9876543210", slug: "dried-pineapple", rating: 4, text: "Kept as written", firstName: "Logtest" } });
+  const mine = (list: { reviews: Array<{ id: string; firstName: string; text: string; reply: string | null }> }) => list.reviews.find((r) => r.firstName === "Logtest")!;
+  const { id } = mine(await (await request.get("/api/admin/reviews", { headers })).json());
+  const change = async (data: unknown) => request.patch(`/api/admin/reviews/${id}`, { headers, data });
+  expect((await change({ text: "Changed", rating: 1 })).status()).toBe(400); // the customer's own words cannot be touched
+  await change({ status: "approved", reply: "Thank you" });
+  const after = await (await change({ status: "rejected" })).json();
+  expect(after.changes.slice(0, 2).map((c: { name: string; change: string }) => `${c.name}: ${c.change}`)).toEqual(["Logtest on Dried Pineapple: Hidden", "Logtest on Dried Pineapple: Shown in the shop, Reply saved"]);
+  expect(mine(after)).toMatchObject({ text: "Kept as written", reply: "Thank you" });
+});
+
+test("ADM-34 Today counts what waits, and a weak connection offers to try again", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const today = async () => (await request.get("/api/admin/today", { headers })).json();
+  const jobs = (t: { jobs: Array<{ job: string; n: number }> }, job: string) => t.jobs.find((j) => j.job === job)?.n ?? 0;
+  const before = await today();
+  const { order: o } = await (await order(request)).json();
+  let now = await today();
+  expect(jobs(now, "new") - jobs(before, "new")).toBe(1);
+  expect(now.totals.ordersToday - before.totals.ordersToday).toBe(1);
+  await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "pending", to: "paid" } });
+  now = await today();
+  expect(jobs(now, "paid") - jobs(before, "paid")).toBe(1);
+  expect(now.totals.receivedToday - before.totals.receivedToday).toBe(48000);
+
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.route("**/api/admin/today", (route) => route.abort());
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toContainText("No connection.");
+  await page.unroute("**/api/admin/today");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible();
 });

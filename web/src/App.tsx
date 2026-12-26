@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { count } from "./count";
 import { AboutPage, PrivacyPage, RefundsPage, ShippingPage, TermsPage } from "./pages/Info";
 import { OrderPhotoPage } from "./pages/OrderPhoto";
 import { PayPage } from "./pages/Pay";
@@ -44,7 +45,11 @@ function page(path: string) {
 export function App() {
   const path = usePath().replace(/(.)\/+$/, "$1");
   useFocusOnNewPage(path);
-  if (path === "/admin" || path.startsWith("/admin/")) {
+  const admin = path === "/admin" || path.startsWith("/admin/");
+  useEffect(() => {
+    if (!admin) count("visit");
+  }, [admin]);
+  if (admin) {
     return (
       <Suspense fallback={<p className="wrap page">Loading…</p>}>
         <Admin path={path} />

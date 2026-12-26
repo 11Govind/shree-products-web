@@ -450,6 +450,8 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await page.getByRole("link", { name: "Reviews" }).click();
   const card = page.locator(".ad-reviews > li").filter({ hasText: "Sweet test review" });
   await card.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(card).toHaveCount(0); // it no longer waits
+  await page.getByRole("button", { name: /^All/ }).click();
   await expect(card).toContainText("Shown in the shop");
   await page.goto("/fruit/dried-papaya");
   await expect(page.getByText("Sweet test review")).toBeVisible();
@@ -620,7 +622,7 @@ test("UI-41 a tracking page left open cannot cancel an order that is being packe
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await page.goto(`/admin/orders/${o.code}`);
   await expect(page.getByRole("button", { name: "Mark as shipped" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
@@ -646,7 +648,7 @@ test("UI-44 the owner turns a fruit off and on, and the shop follows", async ({ 
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("link", { name: "Prices and stock" }).click();
+  await page.getByRole("link", { name: /stock$/i }).click();
   const toggle = page.getByRole("switch", { name: "Dried Pineapple in stock" });
   await expect(toggle).toBeChecked();
   await toggle.click();
@@ -667,6 +669,11 @@ test("UI-44 the owner turns a fruit off and on, and the shop follows", async ({ 
     await page.goto("/admin/packs");
     await toggle.click();
     await expect(toggle).toBeChecked();
+    // A slip of the finger can be taken back at once.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(toggle).not.toBeChecked();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(toggle).toBeChecked();
   }
   await page.goto("/");
   await expect(add(page, "Pineapple")).toBeVisible();
@@ -680,7 +687,7 @@ test("UI-45 the owner adds an order photo, sends it on WhatsApp, and the custome
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await page.goto(`/admin/orders/${o.code}`);
   const message = async () => new URL((await page.getByRole("link", { name: "Message on WhatsApp" }).getAttribute("href"))!).searchParams.get("text");
   expect(await message()).toBe(`Hello Test, this is Shree Products. Order ${o.code} has been sent by India Post.`); // the photo is optional
@@ -816,7 +823,7 @@ test("UI-50 saving one price keeps the others the owner has typed", async ({ pag
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("link", { name: "Prices and stock" }).click();
+  await page.getByRole("link", { name: /stock$/i }).click();
   const [pineapple, papaya] = ["Dried Pineapple", "Dried Papaya"].map((name) => page.getByLabel(`Price of ${name} in rupees`));
   const save = (name: string) => page.locator(".ad-packs li").filter({ hasText: name }).getByRole("button", { name: "Save price" });
   await papaya!.fill("155");
@@ -839,7 +846,7 @@ test("UI-53 title, description and link preview follow the visitor from page to 
       data: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => (JSON.parse(s.textContent!) as { "@type": string })["@type"]),
     }));
   await page.goto("/");
-  await page.getByRole("link", { name: "Dried Papaya" }).click();
+  await page.getByRole("link", { name: "Dried Papaya" }).first().click();
   for (const path of ["/fruit/dried-papaya", "/cart", "/track", "/"]) {
     if (path === "/cart") await page.getByRole("link", { name: /^Cart/ }).click();
     if (path === "/track") await page.getByRole("main").getByRole("link", { name: "Track your order" }).click();

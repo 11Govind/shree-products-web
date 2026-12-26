@@ -33,7 +33,7 @@ describe("order export", () => {
   it("includes every order past 5,000, once", async () => {
     const lines = await rows(6001);
     expect(new Set(lines).size).toBe(6002); // heading + 6,001 orders
-    expect(lines.at(-1)).toBe('"C1"');
+    expect(lines.at(-1)).toMatch(/^"C1"/);
   });
   it("says so when it has to stop", async () => {
     expect((await rows(40_500)).at(-1)).toContain("Only the newest 40000 orders");

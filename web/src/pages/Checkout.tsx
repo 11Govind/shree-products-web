@@ -81,6 +81,7 @@ export function CheckoutPage() {
         expectedTotalPaise: quote.totalPaise,
         source: loadSource(),
       });
+      count("order");
       saveLastOrder({ receipt: order, customer: checked.customer });
       navigate(`/order/${order.code}`, true);
       emptyCart();

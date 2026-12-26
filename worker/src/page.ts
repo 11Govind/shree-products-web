@@ -80,7 +80,7 @@ async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
   const path = url.pathname.replace(/(.)\/+$/, "$1");
   if (path === "/") return home(shop, url.origin);
   if (PAGES[path]) return simple(path, url.origin);
-  if (/^\/admin(\/(packs|reviews|numbers|orders\/[A-Z0-9-]{1,20}))?$/.test(path)) {
+  if (/^\/admin(\/(orders|packs|reviews|analytics|numbers|orders\/[A-Z0-9-]{1,20}(\/(label|bill))?))?$/.test(path)) {
     return { ...simple("/track", url.origin), title: "Shree admin", content: "<p>Loading…</p>" };
   }
   if (/^\/order\/[A-Z0-9-]{1,20}$/.test(path)) return simple("/track", url.origin);

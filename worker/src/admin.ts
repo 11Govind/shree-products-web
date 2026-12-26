@@ -1,11 +1,13 @@
 // The admin back office API. One owner password (a Worker secret), a session
 // cookie the page's scripts cannot read, and a log line for every change.
 
-import { ADDRESS_OPEN, canMove, checkCustomer, isOrderStatus, normalisePhone, ORDER_STATUSES, readOrderCode, type OrderStatus } from "../../shared/orders";
+import { ADDRESS_OPEN, canMove, checkCustomer, isOrderStatus, JOBS, normalisePhone, paymentName, readOrderCode, type Job, type OrderStatus } from "../../shared/orders";
+import { addDays, dayStart, indiaDay, isDay } from "../../shared/dates";
 import { formatRupees } from "../../shared/pricing";
 import { cleanPhoto, MAX_PHOTO_BODY, photoResponse } from "./photo";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
+import { JOB_SQL, SINCE_SQL } from "./reports";
 
 const COOKIE = "__Host-shree_admin";
 const SESSION_SECONDS = 12 * 60 * 60;
@@ -80,53 +82,59 @@ export function guard(handler: Handler): Handler {
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === "string" ? value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : undefined;
 
-export async function listOrders(request: Request, env: Env): Promise<Response> {
-  const params = new URL(request.url).searchParams;
-  const status = params.get("status");
+type Bind = string | number;
+
+/** The orders the owner asked for: which list, what to search for, and which days. Used by the list and by the download, so the two always agree. */
+function orderFilter(params: URLSearchParams): { everyJob: string; binds: Bind[]; job: string } {
   const typed = (params.get("q") ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
   // An order number or phone number is found however it was copied, such as "+91 98765 43210".
   const search = readOrderCode(typed) ?? (/^[\d\s+()-]{4,}$/.test(typed) ? normalisePhone(typed) : typed);
-  const page = Math.max(1, Math.trunc(Number(params.get("page") ?? "1")) || 1);
-
-  const where: string[] = [];
-  const binds: Array<string | number> = [];
-  if (isOrderStatus(status)) {
-    binds.push(status);
-    where.push(`o.status = ?${binds.length}`);
-  }
+  const where = ["1"];
+  const binds: Bind[] = [];
+  const bind = (value: Bind) => `?${binds.push(value)}`;
   if (search) {
-    binds.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
-    const n = binds.length;
-    where.push(`(o.code LIKE ?${n} ESCAPE '\\' OR o.phone LIKE ?${n} ESCAPE '\\' OR o.customer_name LIKE ?${n} ESCAPE '\\')`);
+    const like = `LIKE ${bind(`%${search.replace(/[\\%_]/g, "\\$&")}%`)} ESCAPE '\\'`;
+    where.push(`(o.code ${like} OR o.phone ${like} OR o.customer_name ${like})`);
   }
-  const filter = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  const [from, to] = [params.get("from"), params.get("to")];
+  if (isDay(from)) where.push(`o.created_at >= ${bind(dayStart(from))}`);
+  if (isDay(to)) where.push(`o.created_at < ${bind(dayStart(addDays(to, 1)))}`);
+  // Fixed words only: nothing typed ever becomes part of the SQL.
+  const job = JOBS.find((j) => j === params.get("show"));
+  return { everyJob: where.join(" AND "), binds, job: job ? `${JOB_SQL} = '${job}'` : "1" };
+}
 
-  const [orders, total, counts] = await env.DB.batch([
+const SORTS: Record<string, string> = { new: "o.created_at DESC, o.rowid DESC", old: "o.created_at, o.rowid", big: "o.total_paise DESC, o.rowid DESC" };
+
+export async function listOrders(request: Request, env: Env): Promise<Response> {
+  const params = new URL(request.url).searchParams;
+  const { everyJob, binds, job } = orderFilter(params);
+  const page = Math.min(100_000, Math.max(1, Math.trunc(Number(params.get("page") ?? "1")) || 1));
+  const [orders, counted] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.created_at AS createdAt, o.confirmed_at IS NOT NULL AS confirmed,
+      `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.refund_paise AS refundPaise, o.created_at AS createdAt,
+              o.confirmed_at IS NOT NULL AS confirmed, o.shipped_at AS shippedAt, o.delivered_at AS deliveredAt, ${SINCE_SQL} AS since,
               (SELECT SUM(quantity) FROM order_items WHERE order_id = o.id) AS packs
-       FROM orders o ${filter} ORDER BY o.created_at DESC, o.rowid DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
+       FROM orders o WHERE ${everyJob} AND ${job} ORDER BY ${SORTS[params.get("sort") ?? "new"] ?? SORTS.new} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
     ).bind(...binds),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM orders o ${filter}`).bind(...binds),
-    env.DB.prepare("SELECT status, COUNT(*) AS n FROM orders GROUP BY status"),
+    env.DB.prepare(`SELECT ${JOB_SQL} AS job, COUNT(*) AS n, SUM(${job}) AS shown FROM orders o WHERE ${everyJob} GROUP BY 1`).bind(...binds),
   ]);
-  const byStatus = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
-  for (const row of (counts?.results ?? []) as Array<{ status: OrderStatus; n: number }>) byStatus[row.status] = row.n;
-  const matching = (total?.results[0] as { n: number } | undefined)?.n ?? 0;
+  const counts = Object.fromEntries(JOBS.map((j) => [j, 0])) as Record<Job, number>;
+  let matching = 0;
+  for (const row of (counted?.results ?? []) as Array<{ job: Job; n: number; shown: number }>) {
+    counts[row.job] = row.n;
+    matching += row.shown;
+  }
   const rows = (orders?.results ?? []) as Array<{ confirmed: number }>;
-  return json({
-    orders: rows.map((o) => ({ ...o, confirmed: o.confirmed === 1 })),
-    counts: byStatus,
-    page,
-    pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)),
-    matching,
-  });
+  return json({ orders: rows.map((o) => ({ ...o, confirmed: o.confirmed === 1 })), counts, page, pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)), matching });
 }
 
 const ORDER_SQL = `SELECT id, code, status, customer_name AS name, phone, address_line1 AS addressLine1, address_line2 AS addressLine2,
   city, state, pincode, subtotal_paise AS subtotalPaise, delivery_paise AS deliveryPaise, total_paise AS totalPaise,
   payment_reference AS paymentReference, tracking_number AS trackingNumber, admin_note AS adminNote, source_ref AS source,
-  confirmed_at AS confirmedAt, details_removed_at AS detailsRemovedAt, created_at AS createdAt FROM orders WHERE code = ?1`;
+  confirmed_at AS confirmedAt, details_removed_at AS detailsRemovedAt, created_at AS createdAt,
+  paid_at AS paidAt, shipped_at AS shippedAt, delivered_at AS deliveredAt,
+  refunded_at AS refundedAt, refund_paise AS refundPaise, refund_reason AS refundReason, refund_reference AS refundReference FROM orders WHERE code = ?1`;
 
 type AdminOrder = { id: string; status: OrderStatus } & Record<string, unknown>;
 
@@ -138,7 +146,7 @@ async function findOrder(env: Env, code: string): Promise<AdminOrder> {
 
 export async function getOrder(_request: Request, env: Env, code: string): Promise<Response> {
   const { id, ...order } = await findOrder(env, code);
-  const [lines, photo, history] = await Promise.all([
+  const [lines, photo, history, customer, sameReference] = await Promise.all([
     orderLines(env, id),
     env.DB.prepare("SELECT token FROM order_photos WHERE order_id = ?1").bind(id).first<{ token: string }>(),
     env.DB.prepare(
@@ -146,8 +154,25 @@ export async function getOrder(_request: Request, env: Env, code: string): Promi
     )
       .bind(id)
       .all(),
+    // Orders whose customer details were removed have an empty phone, and belong to no one.
+    order.phone
+      ? env.DB.prepare(
+          `SELECT COUNT(*) AS orders, SUM(paid_at IS NOT NULL) AS paid, COALESCE(SUM(CASE WHEN paid_at IS NOT NULL THEN total_paise - COALESCE(refund_paise, 0) END), 0) AS spentPaise,
+                  MAX(CASE WHEN code != ?2 THEN created_at END) AS lastOther FROM orders WHERE phone = ?1`,
+        )
+          .bind(order.phone, code)
+          .first()
+      : null,
+    ordersWithReference(env, order.paymentReference as string | null, code),
   ]);
-  return json({ ...order, lines, orderPhoto: photo?.token ?? null, history: history.results });
+  return json({ ...order, lines, orderPhoto: photo?.token ?? null, history: history.results, customer, sameReference });
+}
+
+/** Other orders with the same UPI reference. One payment can be for two orders, but it is usually a slip. */
+async function ordersWithReference(env: Env, reference: string | null, code: string): Promise<string[]> {
+  if (!reference) return [];
+  const { results } = await env.DB.prepare("SELECT code FROM orders WHERE payment_reference = ?1 AND code != ?2 ORDER BY created_at DESC LIMIT 5").bind(reference, code).all<{ code: string }>();
+  return results.map((r) => r.code);
 }
 
 interface Details {
@@ -192,21 +217,38 @@ export async function moveOrder(request: Request, env: Env, code: string): Promi
   const details = readDetails(body, order);
   // Both statements act only on the order as the admin saw it: same step, same total, and still with an address.
   const total = body.totalPaise ?? order.totalPaise;
+  const reference = details.paymentReference ?? (order.paymentReference as string | null);
+  if (from === "pending" && to === "paid" && body.sameReferenceOk !== true) {
+    const others = await ordersWithReference(env, reference, code);
+    if (others.length > 0) return json({ error: `This UPI reference is already on ${others.join(" and ")}.`, fields: { paymentReference: others.join(", ") } }, 409);
+  }
+  const refund = to === "refunded" ? readRefund(body, order.totalPaise as number) : null;
+  const money = refund ? `${formatRupees(refund.paise)} sent back` : to === "paid" && from === "pending" ? `${formatRupees(order.totalPaise as number)} received` : "";
+  const note = [money, details.changed].filter(Boolean).join(". ");
   const [, updated] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
        SELECT ?1, id, status, ?2, ?3, 'admin' FROM orders WHERE id = ?4 AND status = ?5 AND total_paise = ?6 AND details_removed_at IS NULL`,
-    ).bind(crypto.randomUUID(), to, details.changed, order.id, from, total),
+    ).bind(crypto.randomUUID(), to, note, order.id, from, total),
     env.DB.prepare(
       `UPDATE orders SET ${SAVE_DETAILS}, status = ?4,
          confirmed_at = CASE WHEN ?4 IN ('paid', 'processing', 'shipped') THEN COALESCE(confirmed_at, ${NOW}) ELSE confirmed_at END,
-         shipped_at = CASE WHEN ?4 = 'shipped' AND ?6 != 'delivered' THEN ${NOW} ELSE shipped_at END,
-         delivered_at = CASE WHEN ?4 = 'delivered' THEN ${NOW} WHEN ?4 = 'shipped' THEN NULL ELSE delivered_at END
+         paid_at = CASE WHEN ?4 = 'pending' THEN NULL WHEN ?6 = 'pending' AND ?4 = 'paid' THEN ${NOW} ELSE paid_at END,
+         shipped_at = CASE WHEN ?4 = 'shipped' AND ?6 != 'delivered' THEN ${NOW} WHEN ?4 IN ('pending', 'paid', 'processing') THEN NULL ELSE shipped_at END,
+         delivered_at = CASE WHEN ?4 = 'delivered' THEN ${NOW} WHEN ?4 = 'shipped' THEN NULL ELSE delivered_at END,
+         refund_paise = ?8, refund_reason = ?9, refund_reference = ?10, refunded_at = CASE WHEN ?8 IS NOT NULL THEN ${NOW} END
        WHERE id = ?5 AND status = ?6 AND total_paise = ?7 AND details_removed_at IS NULL`,
-    ).bind(...detailBinds(details), to, order.id, from, total),
+    ).bind(...detailBinds(details), to, order.id, from, total, refund?.paise ?? null, refund?.reason ?? null, refund?.reference ?? null),
   ]);
   if (updated?.meta.changes !== 1) throw new HttpError(409, CHANGED);
   return getOrder(request, env, code);
+}
+
+/** What was sent back: all of it unless a smaller amount was typed. */
+function readRefund(body: Record<string, unknown>, totalPaise: number): { paise: number; reason: string; reference: string } {
+  const paise = body.refundPaise ?? totalPaise;
+  if (!Number.isInteger(paise) || (paise as number) < 100 || (paise as number) > totalPaise) throw new HttpError(400, `Enter an amount between ₹1 and ${formatRupees(totalPaise)}.`);
+  return { paise: paise as number, reason: text(body.refundReason, 200) ?? "", reference: text(body.refundReference, 60) ?? "" };
 }
 
 export async function editOrder(request: Request, env: Env, code: string): Promise<Response> {
@@ -269,7 +311,7 @@ export async function removeDetails(request: Request, env: Env, code: string): P
   const [updated] = await env.DB.batch([
     env.DB.prepare(
       `UPDATE orders SET customer_name = 'Removed', phone = '', email = NULL, address_line1 = '', address_line2 = '', city = '', state = '', pincode = '000000',
-         tracking_number = NULL, admin_note = '', client_key = NULL, details_removed_at = ${NOW}, updated_at = ${NOW}
+         tracking_number = NULL, admin_note = '', refund_reason = NULL, client_key = NULL, details_removed_at = ${NOW}, updated_at = ${NOW}
        WHERE id = ?1 AND status IN ('delivered', 'cancelled', 'refunded') AND details_removed_at IS NULL`,
     ).bind(order.id),
     env.DB.prepare(
@@ -315,12 +357,17 @@ export async function setOrderPhoto(request: Request, env: Env, code: string): P
 }
 
 export async function listAllReviews(_request: Request, env: Env): Promise<Response> {
-  const { results } = await env.DB.prepare(
-    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at, r.status, o.code,
+  const [{ results }, changes] = await Promise.all([env.DB.prepare(
+    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at, r.moderated_at AS moderatedAt, r.status, o.code,
             EXISTS (SELECT 1 FROM review_photos f WHERE f.review_id = r.id) AS photo
      FROM reviews r JOIN products p ON p.id = r.product_id JOIN orders o ON o.id = r.order_id ORDER BY r.status = 'pending' DESC, r.created_at DESC LIMIT 200`,
-  ).all<{ photo: number }>();
-  return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })) });
+    ).all<{ photo: number }>(),
+    env.DB.prepare(
+      `SELECT r.first_name || ' on ' || p.name AS name, c.change, c.at FROM review_changes c JOIN reviews r ON r.id = c.review_id JOIN products p ON p.id = r.product_id
+       ORDER BY c.at DESC, c.rowid DESC LIMIT 20`,
+    ).all(),
+  ]);
+  return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })), changes: changes.results });
 }
 
 /** The photo of any review, also before it is approved. */
@@ -334,27 +381,22 @@ export async function reviewPhoto(_request: Request, env: Env, id: string): Prom
 export async function moderateReview(request: Request, env: Env, id: string): Promise<Response> {
   const body = await readJson(request);
   if (body.status !== undefined && body.status !== "approved" && body.status !== "rejected") throw new HttpError(400, "Choose show or hide.");
-  const done = await env.DB.prepare(`UPDATE reviews SET status = COALESCE(?1, status), admin_reply = CASE WHEN ?2 IS NULL THEN admin_reply ELSE NULLIF(?2, '') END, moderated_at = ${NOW} WHERE id = ?3`)
-    .bind(body.status ?? null, text(body.reply, 500) ?? null, id)
-    .run();
-  if (done.meta.changes !== 1) throw new HttpError(404, "No such review.");
-  if (body.removePhoto === true) await env.DB.prepare("DELETE FROM review_photos WHERE review_id = ?1").bind(id).run();
-  return listAllReviews(request, env);
-}
-
-/** Totals for the last 30 days: visits come from the counts, orders from the orders themselves. */
-export async function getNumbers(_request: Request, env: Env): Promise<Response> {
-  const since = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
-  const [counts, orders] = await env.DB.batch([
-    env.DB.prepare("SELECT event, SUM(hits) AS n FROM daily_counts WHERE day >= ?1 GROUP BY event").bind(since),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS placed, COALESCE(SUM(status IN ('paid', 'processing', 'shipped', 'delivered')), 0) AS paid,
-              COALESCE(SUM(CASE WHEN status IN ('paid', 'processing', 'shipped', 'delivered') THEN total_paise END), 0) AS takingsPaise
-       FROM orders WHERE created_at >= ?1`,
-    ).bind(since),
+  const reply = text(body.reply, 500);
+  const change = [
+    body.status === "approved" && "Shown in the shop",
+    body.status === "rejected" && "Hidden",
+    reply !== undefined && (reply ? "Reply saved" : "Reply removed"),
+    body.removePhoto === true && "Photo deleted",
+  ].filter(Boolean).join(", ");
+  if (!change) throw new HttpError(400, "Choose what to change.");
+  const [done] = await env.DB.batch([
+    env.DB.prepare(`UPDATE reviews SET status = COALESCE(?1, status), admin_reply = CASE WHEN ?2 IS NULL THEN admin_reply ELSE NULLIF(?2, '') END, moderated_at = ${NOW} WHERE id = ?3`)
+      .bind(body.status ?? null, reply ?? null, id),
+    env.DB.prepare("INSERT INTO review_changes (id, review_id, change, actor) SELECT ?1, id, ?2, 'admin' FROM reviews WHERE id = ?3").bind(crypto.randomUUID(), change, id),
+    ...(body.removePhoto === true ? [env.DB.prepare("DELETE FROM review_photos WHERE review_id = ?1").bind(id)] : []),
   ]);
-  const events = Object.fromEntries(((counts?.results ?? []) as Array<{ event: string; n: number }>).map((r) => [r.event, r.n]));
-  return json({ since, events, orders: orders?.results[0] });
+  if (done?.meta.changes !== 1) throw new HttpError(404, "No such review.");
+  return listAllReviews(request, env);
 }
 
 /** Quotes a CSV cell and stops spreadsheets running it as a formula. */
@@ -367,8 +409,15 @@ export function csvCell(value: unknown): string {
 const EXPORT_BATCH = 1000;
 const EXPORT_BATCHES = 40; // the free plan allows 50 database calls per request
 
-export async function exportOrders(_request: Request, env: Env): Promise<Response> {
-  const head = ["Order", "Placed (India time)", "Status", "Name", "Phone", "Address 1", "Address 2", "City", "State", "PIN code", "Items", "Subtotal", "Delivery", "Total", "Payment reference", "Tracking number"];
+const PERSONAL = ["Name", "Phone", "Address 1", "Address 2", "City", "State", "PIN code"];
+
+/** The chosen orders as a spreadsheet file. `names=0` leaves out who the customers are, for sharing the sales with someone else. */
+export async function exportOrders(request: Request, env: Env): Promise<Response> {
+  const params = new URL(request.url).searchParams;
+  const { everyJob, binds, job } = orderFilter(params);
+  const named = params.get("names") !== "0";
+  const head = ["Order", "Placed (India time)", "Status", "Payment", ...(named ? PERSONAL : []), "Items", "Subtotal", "Delivery", "Total", "Refund", "Payment reference", "Tracking number", "Paid", "Shipped", "Delivered"];
+  const india = (column: string) => `strftime('%Y-%m-%d %H:%M', o.${column}, '+330 minutes')`;
   const lines = [head.map(csvCell).join(",")];
   let before = Number.MAX_SAFE_INTEGER;
   for (let batch = 0; ; batch++) {
@@ -377,15 +426,17 @@ export async function exportOrders(_request: Request, env: Env): Promise<Respons
       break;
     }
     const { results } = await env.DB.prepare(
-      `SELECT o.rowid AS row, o.code, strftime('%Y-%m-%d %H:%M', o.created_at, '+330 minutes') AS placed, o.status, o.customer_name, o.phone, o.address_line1, o.address_line2, o.city, o.state, o.pincode,
+      `SELECT o.rowid AS row, o.total_paise AS totalPaise, o.refund_paise AS refundPaise, o.code, ${india("created_at")} AS placed, o.status, '' AS payment,
+              ${named ? "o.customer_name, o.phone, o.address_line1, o.address_line2, o.city, o.state, o.pincode," : ""}
               (SELECT group_concat(quantity || ' x ' || product_name || ' ' || pack_label, '; ') FROM order_items WHERE order_id = o.id) AS items,
-              o.subtotal_paise / 100.0 AS subtotal, o.delivery_paise / 100.0 AS delivery, o.total_paise / 100.0 AS total,
-              o.payment_reference, o.tracking_number
-       FROM orders o WHERE o.rowid < ?1 ORDER BY o.rowid DESC LIMIT ${EXPORT_BATCH}`,
+              o.subtotal_paise / 100.0 AS subtotal, o.delivery_paise / 100.0 AS delivery, o.total_paise / 100.0 AS total, o.refund_paise / 100.0 AS refund,
+              o.payment_reference, o.tracking_number, ${india("paid_at")} AS paid, ${india("shipped_at")} AS shipped, ${india("delivered_at")} AS delivered
+       FROM orders o WHERE ${everyJob} AND ${job} AND o.rowid < ?${binds.length + 1} ORDER BY o.rowid DESC LIMIT ${EXPORT_BATCH}`,
     )
-      .bind(before)
-      .all<{ row: number } & Record<string, unknown>>();
-    for (const { row, ...cells } of results) {
+      .bind(...binds, before)
+      .all<{ row: number; status: OrderStatus; totalPaise: number; refundPaise: number | null } & Record<string, unknown>>();
+    for (const { row, totalPaise, refundPaise, ...cells } of results) {
+      cells.payment = paymentName({ status: cells.status, totalPaise, refundPaise });
       lines.push(Object.values(cells).map(csvCell).join(","));
       before = row;
     }
@@ -394,7 +445,7 @@ export async function exportOrders(_request: Request, env: Env): Promise<Respons
   return new Response(`\ufeff${lines.join("\r\n")}\r\n`, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="shree-orders-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "content-disposition": `attachment; filename="shree-orders-${indiaDay()}${named ? "" : "-without-names"}.csv"`,
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
     },
@@ -404,7 +455,7 @@ export async function exportOrders(_request: Request, env: Env): Promise<Respons
 export async function listVariants(_request: Request, env: Env): Promise<Response> {
   const [variants, changes] = await Promise.all([
     env.DB.prepare(
-      `SELECT v.sku, p.name, v.pack_label AS packLabel, v.price_paise AS pricePaise, v.active
+      `SELECT v.sku, p.slug, p.name, v.pack_label AS packLabel, v.price_paise AS pricePaise, v.active, (SELECT MAX(at) FROM variant_changes WHERE variant_id = v.id) AS changedAt
        FROM variants v JOIN products p ON p.id = v.product_id ORDER BY p.sort_order, v.price_paise`,
     ).all<{ active: number }>(),
     env.DB.prepare(
