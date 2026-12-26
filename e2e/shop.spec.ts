@@ -292,6 +292,53 @@ test("UI-43 a link straight to a section opens there, every time", async ({ page
   }
 });
 
+test("UI-51 a section link still opens in place when the browser jumps to the top late, as Safari does", async ({ page }) => {
+  await page.addInitScript(() => addEventListener("load", () => [30, 150, 400].forEach((ms) => setTimeout(() => scrollTo({ top: 0, behavior: "instant" }), ms))));
+  const heading = page.getByRole("heading", { name: "Questions people ask us" });
+  await page.goto("/#questions");
+  await page.waitForTimeout(1500);
+  await expect(heading).toBeInViewport();
+  // A visitor who scrolls away is left alone.
+  await page.goto("/cart");
+  await page.goto("/#questions", { waitUntil: "commit" });
+  await expect(heading).toBeInViewport();
+  await page.mouse.wheel(0, -100_000);
+  await page.waitForTimeout(1500);
+  await expect(heading).not.toBeInViewport();
+});
+
+test("UI-52 photos that arrive late do not move the page, and a menu link still gets there", async ({ page }) => {
+  let release = () => {};
+  const hold = () => new Promise<void>((resolve) => (release = resolve));
+  let held = hold();
+  await page.route("**/images/**", async (route) => {
+    await held;
+    await route.continue().catch(() => undefined); // the test may already have left the page
+  });
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  for (const path of ["/", "/fruit/dried-banana-sukeli", "/fruit/dried-chikku", "/about"]) {
+    held = hold();
+    await page.goto(path, { waitUntil: "commit" });
+    await expect(page.locator("footer")).toBeAttached();
+    await page.waitForTimeout(700); // the fonts; Safari never reports them ready while photos are held back
+    const before = await height();
+    release();
+    await page.waitForLoadState("load");
+    for (const img of await page.locator("main img").all()) await img.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    expect(await height(), path).toBe(before);
+  }
+  held = hold();
+  await page.goto("/", { waitUntil: "commit" });
+  await page.getByRole("navigation", { name: "Contact" }).getByRole("link", { name: "Bulk orders" }).waitFor();
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Questions" }).click();
+  await page.waitForTimeout(100);
+  release(); // while the page is on its way
+  await expect(page.getByRole("heading", { name: "Questions people ask us" })).toBeInViewport();
+});
+
 test("UI-28 fast clicks are all counted while a second tab is open", async ({ page, context }) => {
   const other = await context.newPage();
   await other.goto("/");
@@ -496,6 +543,8 @@ test("UI-38 a visit is counted once per step, and not when the browser says do n
 
 test("UI-39 the last control on a page is not hidden behind the order bar", async ({ page }) => {
   await add(page, "Banana").click();
+  // The shop first moves the focus to the button that replaces the one just used.
+  await expect(page.getByRole("button", { name: "One more pack of Banana" })).toBeFocused();
   for (const name of ["Terms", "Privacy"]) {
     const link = page.getByRole("navigation", { name: "Help and policies" }).getByRole("link", { name });
     await link.focus();

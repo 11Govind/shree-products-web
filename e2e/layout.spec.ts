@@ -95,7 +95,7 @@ for (const [name, width] of [["phone", 390], ["desktop", 1280]] as const) {
   });
 }
 
-test("LAY-01 on a phone the fruits are listed one below the other", async ({ page }) => {
+test("LAY-01 on a phone the fruits are listed one below the other, with a gap at every size", async ({ page }) => {
   const boxes = async (width: number) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
@@ -104,9 +104,15 @@ test("LAY-01 on a phone the fruits are listed one below the other", async ({ pag
   };
   for (const width of [320, 390, 430]) {
     const b = await boxes(width);
-    for (let i = 0; i < 4; i++) expect(b[i]!.width).toBeGreaterThan(width - 2);
-    for (let i = 1; i < 4; i++) expect(b[i]!.y).toBeGreaterThanOrEqual(b[i - 1]!.y + b[i - 1]!.height - 1);
+    for (let i = 0; i < 4; i++) expect(b[i]!.width).toBeGreaterThan(width - 24);
+    for (let i = 1; i < 4; i++) expect(Math.round(b[i]!.y - b[i - 1]!.y - b[i - 1]!.height)).toBe(10);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+  // Every name fits on one line on usual phones.
+  for (const width of [360, 375, 390, 412]) {
+    await boxes(width);
+    const heights = await page.locator(".tile h3").evaluateAll((all) => all.map((h) => Math.round(h.getBoundingClientRect().height)));
+    expect(new Set(heights).size, String(width)).toBe(1);
   }
   // With something in the cart, the menu button still fits on the smallest phone.
   await boxes(320);
@@ -115,6 +121,8 @@ test("LAY-01 on a phone the fruits are listed one below the other", async ({ pag
   expect(menu.x + menu.width).toBeLessThanOrEqual(320);
   const wide = await boxes(1280);
   expect(new Set(wide.map((b) => Math.round(b.y))).size).toBe(1);
+  expect(new Set(wide.map((b) => Math.round(b.width))).size).toBe(1);
+  for (let i = 1; i < 4; i++) expect(Math.round(wide[i]!.x - wide[i - 1]!.x - wide[i - 1]!.width)).toBe(16);
 });
 
 const wider = (page: import("@playwright/test").Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -170,4 +178,34 @@ test("LAY-05 the header stays on one line at every width", async ({ page }) => {
     expect((await page.locator(".bar").boundingBox())!.height, String(width)).toBeLessThanOrEqual(66);
     expect(await wider(page), String(width)).toBeLessThanOrEqual(0);
   }
+});
+
+test("LAY-06 the fruits and the order bar fit at every width, also with text at 200% and 20 packs", async ({ page }) => {
+  await page.goto("/");
+  const pineapple = page.getByRole("article", { name: "Dried Pineapple" });
+  await pineapple.getByRole("button").click();
+  for (let i = 1; i < 20; i++) await pineapple.getByRole("button", { name: "One more pack" }).click();
+  const tops = (selector: string) => page.locator(selector).evaluateAll((all) => new Set(all.map((e) => Math.round(e.getBoundingClientRect().top))).size);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(pineapple).toContainText("20 packs is the most per order.");
+  expect(await tops(".tile-price")).toBe(1); // the message leaves no hole in the other three
+  for (const size of ["100%", "200%"]) {
+    await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+    // Below 360 px, single words at 200% are wider than the screen.
+    for (const width of [...(size === "100%" ? [320, 340] : []), 360, 412, 560, 700, 860, 880, 900, 1000, 1200, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await wider(page), `${size} ${width}`).toBeLessThanOrEqual(0);
+      if (size === "100%" && width >= 860) for (const part of [".tile", ".tile-price"]) expect(await tops(part), `${part} ${width}`).toBe(1);
+    }
+  }
+});
+
+test("LAY-07 a phone downloads the small fruit photos, not the large ones", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  const page = await context.newPage();
+  await page.goto("/");
+  const photo = page.locator(".tile img").first();
+  await photo.scrollIntoViewIfNeeded();
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain("banana-480");
+  await context.close();
 });

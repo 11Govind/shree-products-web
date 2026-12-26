@@ -87,27 +87,28 @@ h2 + .lede { margin-top: 10px; }
 .hero-photo .pic:nth-child(2) { top: 1%; right: 1%; width: 46%; }
 .hero-photo .pic:nth-child(3) { right: 0; bottom: 3%; width: 38%; }
 .pic { display: block; }
-.pic img { width: 100%; }
-.pic-pouch img { border-radius: 10px; box-shadow: 0 10px 24px rgb(16 41 26 / .28); }
+/* The full space is kept before a photo arrives. If the page grew instead, Safari would stop scrolling halfway. */
+.pic img { width: 100%; aspect-ratio: 1; }
+.pic-pouch img { aspect-ratio: 800 / 1090; border-radius: 10px; box-shadow: 0 10px 24px rgb(16 41 26 / .28); }
 
 .points { display: grid; gap: 14px; margin-top: 0; padding-block: 30px; list-style: none; }
 .points li { display: grid; }
 .points strong { font-family: var(--display); font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
 .points span { color: var(--ink-2); }
 
-.fruits { container-type: inline-size; padding-top: clamp(20px, 4vw, 44px); }
+.fruits { padding-top: clamp(20px, 4vw, 44px); }
 .fruits-head { display: grid; gap: 8px; margin-bottom: 22px; }
-.tray { display: grid; grid-template-columns: 1fr 1fr; }
+.tray { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 1200px; margin-inline: auto; padding-inline: var(--gutter); }
 .tone-banana { --tone: var(--banana); } .tone-pineapple { --tone: var(--pineapple); }
 .tone-papaya { --tone: var(--papaya); } .tone-chikku { --tone: var(--chikku); }
-.tile { display: flex; flex-direction: column; padding: 14px 14px 18px; background: var(--tone); }
+.tile { display: flex; flex-direction: column; padding: 14px 14px 18px; border-radius: 28px; background: var(--tone); }
 .tile-photo { display: grid; place-items: center; aspect-ratio: 1; margin-bottom: 12px; }
 .tile-photo .pic-bowl { width: 100%; }
 .tile-photo .pic-pouch { width: 66%; }
 .tile h3 { font-size: clamp(1.3125rem, 2.3vw, 1.75rem); line-height: 1.05; }
 .tile h3 a { text-decoration-color: transparent; }
 .tile h3 a:hover { text-decoration-color: currentColor; }
-.tile-price { margin-top: auto; padding-top: 10px; }
+.tile-price { padding-top: 10px; }
 .tile-price strong { margin-right: 4px; font-family: var(--display); font-size: 1.625rem; font-weight: 800; line-height: 1.1; }
 .tile .btn, .tile .qty { margin-top: 12px; }
 .tile .btn { padding-inline: 10px; }
@@ -135,6 +136,7 @@ h2 + .lede { margin-top: 10px; }
 .discovery-text > .btn { margin-top: 18px; }
 .discovery-done { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 18px; font-weight: 600; }
 .discovery-photos { display: grid; grid-template-columns: 1fr 1fr; place-items: center; gap: 12px; }
+.discovery-photos .pic { width: 100%; }
 .discovery-photos .pic-pouch { width: 62%; }
 
 .story { padding-block: var(--section); background: var(--leaf); color: #fff; }
@@ -315,7 +317,7 @@ h2 + .lede { margin-top: 10px; }
 .info .tagline { margin: 32px 0 18px; font-family: var(--display); font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
 
 .orderbar { position: sticky; bottom: 0; z-index: 9; background: var(--leaf); color: #fff; border-top: 3px solid var(--sun); }
-.orderbar-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 1200px; margin-inline: auto; padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom)); }
+.orderbar-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; max-width: 1200px; margin-inline: auto; padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom)); }
 .orderbar p { line-height: 1.25; }
 .orderbar strong { font-family: var(--display); font-size: 1.125rem; }
 .orderbar .btn { flex: none; }
@@ -336,12 +338,12 @@ h2 + .lede { margin-top: 10px; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 /* On a phone: one fruit per row, the photo on the left and everything else beside it. */
 @media (width < 560px) {
-  .tray { grid-template-columns: 1fr; }
-  .tile { display: grid; grid-template-columns: minmax(0, 45%) minmax(min-content, 1fr); align-content: center; column-gap: 16px; padding: 18px var(--gutter) 18px 14px; }
+  .tray { grid-template-columns: 1fr; gap: 10px; padding-inline: 10px; }
+  .tile { display: grid; grid-template-columns: minmax(0, 41%) minmax(min-content, 1fr); align-content: center; column-gap: 12px; padding: 16px 16px 16px 12px; }
   .tile-photo { grid-row: 1 / span 5; align-self: center; margin: 0; }
   .tile > :not(.tile-photo) { grid-column: 2; }
-  .tile h3 { font-size: 1.5rem; }
-  .tile-price { margin-top: 0; padding-top: 6px; }
+  .tile h3 { font-size: 1.4375rem; }
+  .tile-price { padding-top: 6px; }
 }
 /* The smallest phones. */
 @media (width < 380px) {
@@ -355,7 +357,7 @@ h2 + .lede { margin-top: 10px; }
 }
 @media (width >= 560px) { .field-pair, .bulk-form { grid-template-columns: 1fr 1fr; } .bulk-form .btn { grid-column: 1 / -1; justify-self: start; } }
 @media (width >= 700px) {
-  .points { grid-template-columns: repeat(3, 1fr); gap: 32px; padding-block: 38px; }
+  .points { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 32px; padding-block: 38px; }
   .soon-list, .others ul { grid-template-columns: repeat(3, 1fr); gap: 32px; }
 }
 @media (width >= 860px) {
@@ -368,11 +370,9 @@ h2 + .lede { margin-top: 10px; }
   .hero-text > p { margin-block: 20px 26px; font-size: 1.25rem; }
   .hero-photo { width: 100%; max-width: 600px; aspect-ratio: 1 / .94; margin-top: 0; }
   .fruits-head { grid-template-columns: auto auto; justify-content: space-between; align-items: end; }
-  /* Colour runs to the edges of the window; the contents line up with the page. */
-  .tray { --edge: max(14px, (100cqw - 1200px) / 2 + 14px); --col: calc((100cqw - 2 * var(--edge)) / 4); grid-template-columns: calc(var(--col) + var(--edge)) var(--col) var(--col) calc(var(--col) + var(--edge)); }
-  .tile { padding: 22px 22px 26px; }
-  .tile:first-child { padding-left: calc(22px + var(--edge)); }
-  .tile:last-child { padding-right: calc(22px + var(--edge)); }
+  /* Four in a row, or two when the text is enlarged. */
+  .tray { grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: 16px; }
+  .tile { padding: 22px clamp(12px, 1.6vw, 20px) 24px; }
   .discovery { grid-template-columns: 5fr 6fr; align-items: center; gap: 32px; padding: 48px 52px; border-radius: 56px; }
   .discovery-photos { grid-template-columns: repeat(2, 1fr); gap: 8px 24px; }
   .discovery-photos .pic { width: 74%; }

@@ -57,7 +57,7 @@ function Fruits() {
           return (
             <article key={variant.sku} className={`tile ${fruitColour(product.slug)}${variant.inStock ? "" : " tile-out"}`} aria-label={product.name}>
               <Link className="tile-photo" href={`/fruit/${product.slug}`} tabIndex={-1} aria-hidden="true">
-                <FruitPhoto slug={product.slug} sizes="(min-width: 860px) 24vw, 46vw" decorative />
+                <FruitPhoto slug={product.slug} sizes="(min-width: 860px) 230px, (min-width: 560px) 46vw, calc(41vw - 20px)" decorative />
               </Link>
               <h3>
                 <Link href={`/fruit/${product.slug}`}>{name}</Link>
