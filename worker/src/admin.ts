@@ -285,7 +285,7 @@ export async function removeDetails(request: Request, env: Env, code: string): P
   return getOrder(request, env, code);
 }
 
-/** Adds, replaces or removes the photo of the packed parcel. A new photo gets a new link; the old one stops working. */
+/** Adds, replaces or removes the photo of the order, at any step. A new photo gets a new link; the old one stops working. */
 export async function setParcelPhoto(request: Request, env: Env, code: string): Promise<Response> {
   const { photo } = await readJson(request, MAX_PHOTO_BODY);
   const order = await findOrder(env, code);
@@ -301,14 +301,14 @@ export async function setParcelPhoto(request: Request, env: Env, code: string): 
       ? [
           env.DB.prepare(
             `INSERT INTO parcel_photos (order_id, token, jpeg)
-             SELECT id, ?2, ?3 FROM orders WHERE id = ?1 AND status IN ('paid', 'processing', 'shipped', 'delivered') AND details_removed_at IS NULL
+             SELECT id, ?2, ?3 FROM orders WHERE id = ?1 AND details_removed_at IS NULL
              ON CONFLICT (order_id) DO UPDATE SET token = excluded.token, jpeg = excluded.jpeg, created_at = ${NOW}`,
           ).bind(order.id, hex(crypto.getRandomValues(new Uint8Array(16))), clean),
-          note("Parcel photo added"),
+          note("Photo added"),
         ]
-      : [env.DB.prepare("DELETE FROM parcel_photos WHERE order_id = ?1").bind(order.id), note("Parcel photo removed")],
+      : [env.DB.prepare("DELETE FROM parcel_photos WHERE order_id = ?1").bind(order.id), note("Photo removed")],
   );
-  if (clean && changed?.meta.changes !== 1) throw new HttpError(409, "A parcel photo can be added once the order is paid.");
+  if (clean && changed?.meta.changes !== 1) throw new HttpError(409, "The customer details of this order were removed, so a photo cannot be added.");
   return getOrder(request, env, code);
 }
 

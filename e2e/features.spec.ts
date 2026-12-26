@@ -218,8 +218,6 @@ test("PAR-01 a parcel photo has a private link that stops working when it is rep
   const photo = readFileSync("e2e/fixtures/small-with-location.jpg").toString("base64");
   const { order: o } = await (await order(request)).json();
   const put = (value: unknown) => request.put(`/api/admin/orders/${o.code}/photo`, { headers, data: { photo: value } });
-  expect((await put(photo)).status()).toBe(409); // not paid yet
-  await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "pending", to: "paid" } });
   expect((await put(Buffer.from("<svg/>").toString("base64"))).status()).toBe(400);
   expect((await put(undefined)).status()).toBe(400);
 
@@ -241,12 +239,15 @@ test("PAR-01 a parcel photo has a private link that stops working when it is rep
   expect((await request.get(`/parcel/${first}`)).status()).toBe(404);
   const after = await (await put(null)).json();
   expect(after.parcelPhoto).toBeNull();
-  expect(after.history.slice(0, 3).map((h: { note: string }) => h.note)).toEqual(["Parcel photo removed", "Parcel photo added", "Parcel photo added"]);
+  expect(after.history.slice(0, 3).map((h: { note: string }) => h.note)).toEqual(["Photo removed", "Photo added", "Photo added"]);
   expect((await request.get(`/parcel/${second}.jpg`)).status()).toBe(404);
 
   // Removing the customer's details removes the photo too.
   const third = (await (await put(photo)).json()).parcelPhoto;
-  for (const [from, to] of [["paid", "shipped"], ["shipped", "delivered"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  for (const [from, to] of [["pending", "paid"], ["paid", "processing"], ["processing", "shipped"], ["shipped", "delivered"], ["delivered", "refunded"]]) {
+    expect((await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } })).status()).toBe(200);
+    expect((await put(photo)).status(), to).toBe(200); // at every step
+  }
   await request.post(`/api/admin/orders/${o.code}/remove-details`, { headers, data: {} });
   expect((await request.get(`/parcel/${third}.jpg`)).status()).toBe(404);
   expect((await put(photo)).status()).toBe(409);

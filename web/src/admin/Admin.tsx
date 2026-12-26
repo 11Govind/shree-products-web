@@ -308,12 +308,12 @@ function customerMessage(o: OrderDetail): string {
   const total = formatRupees(o.totalPaise);
   const items = o.lines.map((l) => `${l.quantity} x ${l.name} (${l.packLabel})`).join(", ");
   // WhatsApp turns the first link in a message into a preview with the picture.
-  const photo = o.parcelPhoto ? `\n\nPhoto of your parcel: ${location.origin}/parcel/${o.parcelPhoto}` : "";
+  const photo = o.parcelPhoto ? `\n\nPhoto of your order: ${location.origin}/parcel/${o.parcelPhoto}` : "";
   switch (o.status) {
     case "pending":
       return o.confirmedAt
-        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}. Please pay by UPI to: `
-        : `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.`;
+        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}.${photo ? `${photo}\n\n` : " "}Please pay by UPI to: `
+        : `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.${photo}`;
     case "paid":
     case "processing":
       return `${hello} We have received ${total} for order ${o.code}. We are packing it now.${photo}`;
@@ -322,7 +322,7 @@ function customerMessage(o: OrderDetail): string {
     case "delivered":
       return `${hello} Order ${o.code} has been delivered. We hope you enjoy the fruit.${photo}`;
     default:
-      return `${hello} This is about order ${o.code}.`;
+      return `${hello} This is about order ${o.code}.${photo}`;
   }
 }
 
@@ -512,12 +512,12 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
               Save details
             </button>
           </form>
-          {!order.detailsRemovedAt && ["paid", "processing", "shipped", "delivered"].includes(order.status) && (
+          {!order.detailsRemovedAt && (
             <div className="ad-parcel">
-              <h3>Photo of the parcel (optional)</h3>
+              <h3>Photo of the order (optional)</h3>
               <PhotoPicker
                 photo={order.parcelPhoto ? `/parcel/${order.parcelPhoto}.jpg` : ""}
-                hint="It goes into the WhatsApp message as a link, and shows on the customer's tracking page. Leave out the address label."
+                hint="It goes into the WhatsApp message as a link, and shows on the customer's tracking page. Add it at any step; a new photo replaces the old one. Leave out the address label."
                 busy={busy}
                 onChange={(photo) => void savePhoto(photo)}
               />

@@ -122,7 +122,7 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
           ))}
         </ol>
       )}
-      {found.parcelPhoto && <img className="parcel-photo" src={`/parcel/${found.parcelPhoto}.jpg`} alt="Your packed parcel" loading="lazy" />}
+      {found.parcelPhoto && <img className="parcel-photo" src={`/parcel/${found.parcelPhoto}.jpg`} alt="Your order" loading="lazy" />}
       {found.trackingNumber && (
         <p>
           India Post tracking number <strong className="num">{found.trackingNumber}</strong>

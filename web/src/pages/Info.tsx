@@ -116,8 +116,8 @@ export function PrivacyPage() {
         <li>Cloudflare runs this website and stores the orders for us.</li>
       </ul>
       <p>We do not sell your details or use them for advertising.</p>
-      <h2>If we take a photo of your parcel</h2>
-      <p>We may add a photo of your packed parcel. It shows on your tracking page, and at a private link that we send only to you.</p>
+      <h2>If we take a photo of your order</h2>
+      <p>We may add a photo of your order. It shows on your tracking page, and at a private link that we send only to you.</p>
       <h2>If you write a review</h2>
       <p>We show the first name, stars, words and photo you send, after we have checked them. We remove hidden data from the photo, such as where it was taken.</p>
       <h2>In your browser</h2>
@@ -129,7 +129,7 @@ export function PrivacyPage() {
       <h2>Having your details removed</h2>
       <p>
         We keep them until you ask us to remove them. <Ask>Message us on WhatsApp</Ask> from the number you ordered with. Once your order is complete,
-        we remove your name, phone and address, the photo of your parcel, and the name and photo on any review. We keep only what was sold, for how much, and the payment reference.
+        we remove your name, phone and address, the photo of your order, and the name and photo on any review. We keep only what was sold, for how much, and the payment reference.
       </p>
       <Contact />
     </Info>

@@ -617,14 +617,23 @@ test("UI-45 the owner adds a parcel photo, sends it on WhatsApp, and the custome
   await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByRole("status")).toHaveText("Photo saved. Message on WhatsApp now includes it.");
   await expect(page.getByLabel("Private note")).toHaveValue("typed first");
-  const link = /Photo of your parcel: (http\S+\/parcel\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
+  const link = /Photo of your order: (http\S+\/parcel\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
+  // A new order can have one too, and the owner can still type the UPI details at the end.
+  const { order: fresh } = await (await order(request)).json();
+  await page.goto(`/admin/orders/${fresh.code}`);
+  await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByRole("status")).toContainText("Photo saved.");
+  expect(await message()).toMatch(/for payment\.\n\nPhoto of your order: \S+$/);
+  await page.getByRole("button", { name: "Confirm order" }).click();
+  await expect(page.getByRole("status")).toContainText("Order confirmed.");
+  expect(await message()).toMatch(/\.\n\nPhoto of your order: \S+\n\nPlease pay by UPI to: $/);
   await page.getByRole("button", { name: "Copy photo to paste in WhatsApp" }).click();
   await expect(page.getByRole("status")).toContainText("Photo copied.");
   expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain("image/png");
 
   await page.goto(link);
-  await expect(page.getByRole("heading", { name: "Your parcel" })).toBeVisible();
-  const shown = page.getByAltText("Your packed parcel");
+  await expect(page.getByRole("heading", { name: "Your order" })).toBeVisible();
+  const shown = page.getByAltText("Your order");
   await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1000);
   await page.goto(`/track?order=${o.code}`);
   await page.getByLabel("Mobile number used for the order").fill("9876543210");

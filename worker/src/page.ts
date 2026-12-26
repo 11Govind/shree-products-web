@@ -167,7 +167,7 @@ async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
   const token = /^\/parcel\/([0-9a-f]{32})$/.exec(path)?.[1];
   if (token && (await env.DB.prepare("SELECT 1 FROM parcel_photos WHERE token = ?1").bind(token).first())) {
     const picture = `${url.origin}/parcel/${token}.jpg`;
-    return { status: 200, title: `Your parcel | ${BRAND}`, description: "Packed for you in Honnavar.", listed: false, data: [], picture, content: `<h1>Your parcel</h1><p><img src="${picture}" alt="Your packed parcel"></p>${contact}` };
+    return { status: 200, title: `Your order | ${BRAND}`, description: "A photo from us in Honnavar.", listed: false, data: [], picture, content: `<h1>Your order</h1><p><img src="${picture}" alt="Your order"></p>${contact}` };
   }
   return notFound;
 }
@@ -198,7 +198,7 @@ export async function renderPage(request: Request, env: Env, url: URL): Promise<
     meta("og:description", description),
     meta("og:url", address),
     ...(page.picture
-      ? [meta("og:image", page.picture), meta("og:image:type", "image/jpeg"), meta("og:image:alt", "Your packed parcel")]
+      ? [meta("og:image", page.picture), meta("og:image:type", "image/jpeg"), meta("og:image:alt", "Your order")]
       : [
           meta("og:image", `${url.origin}/images/share-card.jpg`),
           meta("og:image:width", "1200"),

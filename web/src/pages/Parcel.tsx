@@ -2,19 +2,19 @@ import { useState } from "react";
 import { BRAND } from "../../../shared/facts";
 import { Link, usePageTitle } from "../router";
 
-/** The photo of a packed parcel, opened from the link in our WhatsApp message. */
+/** The photo of an order, opened from the link in our WhatsApp message. */
 export function ParcelPage({ token }: { token: string }) {
-  usePageTitle(`Your parcel | ${BRAND}`);
+  usePageTitle(`Your order | ${BRAND}`);
   const [gone, setGone] = useState(false);
   return (
     <main className="page wrap narrow">
-      <h1>Your parcel</h1>
+      <h1>Your order</h1>
       {gone ? (
         <p className="lede">This photo is no longer here.</p>
       ) : (
         <>
-          <p className="lede">Packed for you in Honnavar.</p>
-          <img className="parcel-photo" src={`/parcel/${token}.jpg`} alt="Your packed parcel" onError={() => setGone(true)} />
+          <p className="lede">A photo from us in Honnavar.</p>
+          <img className="parcel-photo" src={`/parcel/${token}.jpg`} alt="Your order" onError={() => setGone(true)} />
         </>
       )}
       <p>

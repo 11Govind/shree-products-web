@@ -95,7 +95,7 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - Prices and stock has a switch per fruit. Off shows "Out of stock" in the shop and refuses orders for it.
 - A review can have one photo. The browser makes it small, the server accepts only JPEG up to 300 KB and removes hidden data such as
   the location, and it is stored in D1 (`review_photos`). It shows only after approval, and can be deleted on its own.
-- A paid order can have one photo of the packed parcel (`parcel_photos`). It shows on the tracking page and at `/parcel/<random>`, which
+- An order can have one photo at any step (`parcel_photos`). It shows on the tracking page and at `/parcel/<random>`, which
   the WhatsApp message links to. A new photo gets a new link. WhatsApp links cannot attach a picture, so the link shows as a preview.
 - "Remove customer details" on a finished order deletes the name, phone and address and keeps what was sold.
 - No email is sent for a new order. The owner looks at the Orders page, and customers are asked to send their order on WhatsApp.
