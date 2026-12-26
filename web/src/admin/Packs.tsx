@@ -28,11 +28,19 @@ export function Packs({ signedOut }: PageProps) {
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
 
-  /** `savedPrice` is the pack whose price was just saved. A price typed for any other pack stays. */
-  const show = useCallback(({ variants, changes }: PackList, savedPrice = "") => {
+  /** `savedPrice` is the pack whose price was just saved. A price typed for any other pack stays; one that was not touched follows the shop. */
+  const show = useCallback(({ variants, changes }: PackList, before: PackRow[] = [], savedPrice = "") => {
     setPacks(variants);
     setChanges(changes);
-    setPrices((typed) => Object.fromEntries(variants.map((v) => [v.sku, (v.sku !== savedPrice && typed[v.sku]) || String(v.pricePaise / 100)])));
+    setPrices((now) =>
+      Object.fromEntries(
+        variants.map(({ sku, pricePaise }) => {
+          const old = before.find((v) => v.sku === sku);
+          const typed = old && sku !== savedPrice && now[sku] !== String(old.pricePaise / 100);
+          return [sku, typed ? (now[sku] ?? "") : String(pricePaise / 100)];
+        }),
+      ),
+    );
   }, []);
   const load = useCallback(() => {
     setProblem("");
@@ -48,7 +56,7 @@ export function Packs({ signedOut }: PageProps) {
     setUndo(null);
     setBusy(true);
     try {
-      show(await api(`/api/admin/variants/${pack.sku}`, { method: "PATCH", body }), body.pricePaise === undefined ? "" : pack.sku);
+      show(await api(`/api/admin/variants/${pack.sku}`, { method: "PATCH", body }), packs ?? [], body.pricePaise === undefined ? "" : pack.sku);
       setMessage(done);
       if (body.active !== undefined) setUndo({ ...pack, active: body.active });
     } catch (error) {

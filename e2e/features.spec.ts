@@ -293,6 +293,7 @@ test("ADM-26 a refund is never the next step: it is apart, asks first and needs 
   await save.click();
   await expect(page.locator(".pay")).toHaveText("Part refunded");
   await expect(page.locator(".badge")).toHaveText("Delivered"); // the parcel has not moved
+  await expect(page.locator(".ad-steps strong")).toHaveText(["Placed", "Confirmed", "Paid", "Packing", "Shipped", "Delivered", "Part refunded"]);
   await expect(page.getByText("One pack was damaged")).toBeVisible();
   await expect(page.getByLabel("Text, change it if you like")).toHaveValue(`Hello Test, this is Shree Products. We have sent ₹120 back to you for order ${o.code}. UPI reference: BACK1.`);
 });
@@ -304,6 +305,11 @@ test("ADM-27 going back from an order returns to the same search and page of the
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("link", { name: /^Orders/ }).click();
+  const menu = page.locator(".ad-menu");
+  await menu.locator("summary").click();
+  await expect(page.getByRole("link", { name: "Without them, to share" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Without them, to share" })).toBeHidden();
   await page.getByLabel("Search orders").fill("pager test");
   const pager = page.locator(".ad-pager");
   await expect(pager).toContainText("Page 1 of 2, 27 orders");
@@ -415,6 +421,30 @@ test("ADM-31 a second open window never puts old details back", async ({ page, c
   await page.getByRole("button", { name: "Save details" }).click();
   await expect(page.getByLabel("India Post tracking number")).toHaveValue("EK9IN");
   await expect(page.getByLabel("Private note")).toHaveValue("Ring the bell");
+
+  // Also when the first window only changed the address or the photo in between.
+  for (const [i, change] of [
+    async () => {
+      await page.getByRole("button", { name: "Edit name, phone or address" }).click();
+      await page.getByRole("button", { name: "Save customer" }).click();
+      await expect(page.getByRole("status")).toHaveText("Customer changed.");
+    },
+    async () => {
+      await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
+      await expect(page.getByRole("status")).toContainText("Photo saved.");
+    },
+  ].entries()) {
+    await second.getByLabel("India Post tracking number").fill(`EK1${i}IN`);
+    await second.getByRole("button", { name: "Save details" }).click();
+    await expect(second.getByRole("button", { name: "Save details" })).toBeDisabled();
+    await expect(second.getByRole("status")).toHaveText("Details saved.");
+    await page.getByLabel("Private note").fill(`Typed ${i}`);
+    await change();
+    await expect(page.getByLabel("Private note")).toHaveValue(`Typed ${i}`);
+    await page.getByRole("button", { name: "Save details" }).click();
+    await expect(page.getByRole("status")).toHaveText("Details saved.");
+    await expect(page.getByLabel("India Post tracking number")).toHaveValue(`EK1${i}IN`);
+  }
 });
 
 test("ADM-32 the label and the bill show this order, and only to the owner", async ({ page, request }) => {

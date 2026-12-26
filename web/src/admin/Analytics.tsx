@@ -27,6 +27,8 @@ interface Data {
   customers: { first: number; again: number };
   speed: { toPay: number | null; toShip: number | null; toDeliver: number | null };
   visits: Partial<Record<Visit, number>>;
+  /** The first day the newer steps were counted. */
+  visitsSince: string | null;
 }
 
 const RANGES: Array<[label: string, from: (today: string) => string]> = [
@@ -217,7 +219,7 @@ function Report({ data }: { data: Data }) {
               ))}
             </tbody>
           </table>
-          <p className="muted">Refunded orders are also counted in Paid. Times are averages.</p>
+          <p className="muted">Refunded orders are also counted in Paid. Repeat orders are found by phone number, so orders whose customer details you removed are left out. Times are averages.</p>
         </section>
         <section className="ad-card">
           <h2>Visits to the shop</h2>
@@ -232,8 +234,7 @@ function Report({ data }: { data: Data }) {
             </tbody>
           </table>
           <p className="muted">
-            Do not compare these with the orders above. Each step counts once per browser tab, visitors who ask not to be tracked are left out, and many people open a fruit directly without the home page. “Opened the shop” and “Placed an order” are
-            counted since 26 December 2026. No one is identified.
+            Do not compare these with the orders above. Each step counts once per browser tab, visitors who ask not to be tracked are left out, and many people open a fruit directly without the home page. {data.visitsSince ? `“Opened the shop” and “Placed an order” are counted since ${short(data.visitsSince, true)}. ` : ""}No one is identified.
           </p>
         </section>
       </div>
@@ -251,7 +252,7 @@ function SalesChart({ data }: { data: Data }) {
     <section className="ad-card ad-chart">
       <h2>{title}</h2>
       {most <= 0 ? (
-        <p className="muted">No paid orders in these days.</p>
+        <p className="muted">No net sales in these days.</p>
       ) : (
         <>
           <p className="num" aria-hidden="true">

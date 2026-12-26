@@ -148,6 +148,7 @@ h2 + .lede { margin-top: 10px; }
 .discovery-photos { display: grid; grid-template-columns: 1fr 1fr; place-items: center; gap: 12px; }
 .discovery-photos .pic { width: 100%; }
 .discovery-photos .pic:last-child:nth-child(odd) { grid-column: 1 / -1; width: 50%; }
+.discovery-photos .pic-pouch:last-child:nth-child(odd) { width: 31%; }
 .discovery-photos .pic-pouch { width: 62%; }
 
 .story { padding-block: var(--section); background: var(--leaf); color: #fff; }
@@ -393,6 +394,7 @@ h2 + .lede { margin-top: 10px; }
   .discovery-photos { grid-template-columns: repeat(2, 1fr); gap: 8px 24px; }
   .discovery-photos .pic { width: 74%; }
   .discovery-photos .pic:last-child:nth-child(odd) { width: 37%; }
+  .discovery-photos .pic-pouch:last-child:nth-child(odd) { width: 24%; }
   .discovery-photos .pic-pouch { width: 48%; }
   .story-head { grid-template-columns: 1fr 1fr; align-items: end; gap: 48px; }
   .steps { grid-template-columns: repeat(3, 1fr); gap: 28px; }

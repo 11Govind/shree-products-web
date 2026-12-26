@@ -48,8 +48,9 @@ export default function Admin({ path }: { path: string }) {
       },
       (error: unknown) => {
         if (signedOut(error)) return;
+        if (session !== "checking") return; // a weak connection does not sign anyone out
         setSetup(reason(error));
-        setSession((now) => (now === "checking" ? "out" : now)); // a weak connection does not sign anyone out
+        setSession("out");
       },
     );
   }, [path, session, signedOut]);

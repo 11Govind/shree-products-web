@@ -819,7 +819,7 @@ test("UI-49 a page that cannot be shown says so instead of staying empty", async
   await expect(page.getByLabel("Password")).toBeVisible();
 });
 
-test("UI-50 saving one price keeps the others the owner has typed", async ({ page }) => {
+test("UI-50 saving one price keeps the others the owner has typed", async ({ page, request }) => {
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -834,6 +834,19 @@ test("UI-50 saving one price keeps the others the owner has typed", async ({ pag
   await pineapple!.fill("160");
   await save("Dried Pineapple").click();
   await expect(page.getByRole("status")).toHaveText("Dried Pineapple now costs ₹160.");
+  // A price changed in another window is not put back.
+  const headers = await signIn(request);
+  const papayaPrice = (pricePaise: number) => request.patch("/api/admin/variants/papaya-100g", { headers, data: { pricePaise } });
+  await page.reload();
+  await expect(papaya!).toHaveValue("150");
+  await papayaPrice(15500);
+  await pineapple!.fill("161");
+  await save("Dried Pineapple").click();
+  await expect(papaya!).toHaveValue("155");
+  await papayaPrice(15000);
+  await pineapple!.fill("160");
+  await save("Dried Pineapple").click();
+  await expect(papaya!).toHaveValue("150");
   // 160 typed as 1600 is asked about, and nothing is saved on "Cancel".
   let asked = "";
   page.once("dialog", (d) => {

@@ -75,7 +75,7 @@ export async function analytics(request: Request, env: Env): Promise<Response> {
        FROM orders o WHERE ${inRange}`,
     ).bind(...dates);
 
-  const [now, then, byDay, fruits, customers, speed, events] = await env.DB.batch([
+  const [now, then, byDay, fruits, customers, speed, events, since] = await env.DB.batch([
     summary(range),
     summary(before),
     env.DB.prepare(
@@ -98,6 +98,7 @@ export async function analytics(request: Request, env: Env): Promise<Response> {
        FROM orders o WHERE ${inRange}`,
     ).bind(...range),
     env.DB.prepare("SELECT event, SUM(hits) AS n FROM daily_counts WHERE day BETWEEN ?1 AND ?2 GROUP BY event").bind(from, to),
+    env.DB.prepare("SELECT MIN(day) AS day FROM daily_counts WHERE event = 'visit'"),
   ]);
   return json({
     from,
@@ -109,5 +110,6 @@ export async function analytics(request: Request, env: Env): Promise<Response> {
     customers: customers?.results[0],
     speed: speed?.results[0],
     visits: Object.fromEntries(((events?.results ?? []) as Array<{ event: string; n: number }>).map((r) => [r.event, r.n])),
+    visitsSince: (since?.results[0] as { day: string | null } | undefined)?.day ?? null,
   });
 }

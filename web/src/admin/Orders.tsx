@@ -1,6 +1,6 @@
 // The list of orders. Searching, filtering and sorting happen on the server,
 // 25 orders at a time, over all orders.
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addDays, daysSince, indiaDay } from "../../../shared/dates";
 import { JOB_LABEL, JOBS, jobOf, LATE_AFTER_DAYS, parcelJob, paymentName, type Job, type OrderStatus } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
@@ -76,6 +76,25 @@ export function Orders({ signedOut }: PageProps) {
   const [list, setList] = useState(opened.list);
   const [refresh, setRefresh] = useState(0);
   const [problem, setProblem] = useState("");
+  const menu = useRef<HTMLDetailsElement>(null);
+  // The menu closes with Escape and with a click anywhere else.
+  useEffect(() => {
+    const close = (event: Event) => {
+      const open = menu.current?.open && menu.current;
+      if (!open) return;
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== "Escape") return;
+        open.querySelector("summary")?.focus();
+      } else if (open.contains(event.target as Node)) return;
+      open.open = false;
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, []);
   /** Any new choice starts at the first page again. */
   const choose = (change: Partial<View>) => setView((now) => ({ ...now, page: 1, ...change }));
 
@@ -130,7 +149,7 @@ export function Orders({ signedOut }: PageProps) {
           <button type="button" className="ad-btn" onClick={() => setRefresh((n) => n + 1)}>
             Refresh
           </button>
-          <details className="ad-menu">
+          <details ref={menu} className="ad-menu">
             <summary className="ad-btn">Download</summary>
             <div>
               <p className="muted">{list ? `${count(list.matching, "order")} in this list, as a file for Excel (CSV).` : "This list, as a file for Excel (CSV)."}</p>

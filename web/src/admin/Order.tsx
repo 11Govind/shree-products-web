@@ -48,10 +48,16 @@ const ACTION: Record<OrderStatus, string> = {
 const MOVED: Record<OrderStatus, string> = { pending: "waiting for payment again", paid: "paid", processing: "being packed", shipped: "shipped", delivered: "delivered", cancelled: "cancelled", refunded: "refunded" };
 const RANK: Partial<Record<OrderStatus, number>> = { pending: 0, paid: 1, processing: 2, shipped: 3, delivered: 4 };
 
+/** The details the owner can type, as they are saved. */
+const savedDetails = (o: OrderDetail) => ({ paymentReference: o.paymentReference ?? "", trackingNumber: o.trackingNumber ?? "", adminNote: o.adminNote });
+type Details = ReturnType<typeof savedDetails>;
+
 /** The steps of the order with the day each was reached. */
 function Timeline({ order: o }: { order: OrderDetail }) {
   const packing = o.history.find((h) => h.to === "processing" && h.from !== "processing")?.at ?? null;
-  const reached = RANK[o.status] ?? (o.deliveredAt ? 4 : o.shippedAt ? 3 : 0);
+  // A refunded order had come as far as the step it was refunded at.
+  const at = o.status === "refunded" ? o.history.find((h) => h.to === "refunded")?.from : o.status;
+  const reached = (at && RANK[at]) ?? 0;
   const steps: Array<[name: string, at: string | null, done: boolean]> = [
     ["Placed", o.createdAt, true],
     ["Confirmed", o.confirmedAt, o.confirmedAt !== null],
@@ -172,19 +178,24 @@ function RefundForm({ totalPaise, busy, onCancel, onRefund }: { totalPaise: numb
 
 export function OrderPage({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   const [order, setOrder] = useState<OrderDetail | null>(null);
-  const [form, setForm] = useState({ paymentReference: "", trackingNumber: "", adminNote: "" });
+  const [form, setForm] = useState<Details>({ paymentReference: "", trackingNumber: "", adminNote: "" });
   const [problem, setProblem] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [refunding, setRefunding] = useState(false);
 
-  /** `sent` is the form as it was when the request left: anything typed since then stays. */
-  const show = useCallback((o: OrderDetail, sent?: typeof form) => {
+  /**
+   * Every order that arrives from the server comes in here. A field that still
+   * says what it said in `known` takes the saved text; anything else was typed
+   * by the owner and stays. `known` is the form that was sent, or, when nothing
+   * typed was sent, the details saved before.
+   */
+  const show = useCallback((o: OrderDetail, known?: Details) => {
     setOrder(o);
-    const saved = { paymentReference: o.paymentReference ?? "", trackingNumber: o.trackingNumber ?? "", adminNote: o.adminNote };
+    const saved = savedDetails(o);
     setForm((now) => {
-      const keep = (key: keyof typeof saved) => (sent && now[key] !== sent[key] ? now[key] : saved[key]);
+      const keep = (key: keyof Details) => (known && now[key] !== known[key] ? now[key] : saved[key]);
       return { paymentReference: keep("paymentReference"), trackingNumber: keep("trackingNumber"), adminNote: keep("adminNote") };
     });
   }, []);
@@ -212,7 +223,7 @@ export function OrderPage({ code, signedOut }: { code: string; signedOut: Signed
   if (!order) return <Waiting problem={problem} retry={load} />;
 
   /** Only what was changed here is sent, so a second open window never puts old text back. */
-  const typed = Object.fromEntries(Object.entries(form).filter(([key, value]) => value !== (order[key as keyof typeof form] ?? "")));
+  const typed = Object.fromEntries(Object.entries(form).filter(([key, value]) => value !== savedDetails(order)[key as keyof Details]));
   const toStatus = (to: OrderStatus, more: Record<string, unknown> = {}) =>
     api<OrderDetail>(`/api/admin/orders/${code}/status`, { method: "POST", body: { from: order.status, to, totalPaise: order.totalPaise, ...typed, ...more } });
   const move = (to: OrderStatus) => {
@@ -242,8 +253,7 @@ export function OrderPage({ code, signedOut }: { code: string; signedOut: Signed
     setProblem("");
     setSaved("");
     try {
-      // Only the order is replaced: details typed above stay as they are.
-      setOrder(await api<OrderDetail>(`/api/admin/orders/${code}/photo`, { method: "PUT", body: { photo: photo.split(",")[1] ?? null }, timeout: PHOTO_TIMEOUT_MS }));
+      show(await api<OrderDetail>(`/api/admin/orders/${code}/photo`, { method: "PUT", body: { photo: photo.split(",")[1] ?? null }, timeout: PHOTO_TIMEOUT_MS }), savedDetails(order));
       setSaved(photo ? "Photo saved. Message on WhatsApp now includes it." : "Photo removed. Its link no longer works.");
     } catch (error) {
       if (!signedOut(error)) setProblem(reason(error));
@@ -332,7 +342,7 @@ export function OrderPage({ code, signedOut }: { code: string; signedOut: Signed
               onDone={(o) => {
                 setEditing(false);
                 if (!o) return;
-                setOrder(o); // details typed in Manage stay as they are
+                show(o, savedDetails(order));
                 setSaved("Customer changed.");
               }}
             />
@@ -358,17 +368,17 @@ export function OrderPage({ code, signedOut }: { code: string; signedOut: Signed
               <PastOrders order={order} />
               {order.source && <p className="muted">Came from: {order.source}</p>}
               <div className="ad-buttons">
-              <CopyButton text={[order.name, order.addressLine1, order.addressLine2, `${order.city}, ${order.state} ${order.pincode}`, `Phone: +91 ${order.phone}`].filter(Boolean).join("\n")}>Copy address</CopyButton>
-              {ADDRESS_OPEN.includes(order.status) && (
-                <button type="button" className="ad-btn" disabled={busy} onClick={() => setEditing(true)}>
-                  Edit name, phone or address
-                </button>
-              )}
-              {next.every((to) => to === "refunded" || isBack(to)) && (
-                <button type="button" className="ad-btn ad-danger" disabled={busy} onClick={removeDetails}>
-                  Remove customer details
-                </button>
-              )}
+                <CopyButton text={[order.name, order.addressLine1, order.addressLine2, `${order.city}, ${order.state} ${order.pincode}`, `Phone: +91 ${order.phone}`].filter(Boolean).join("\n")}>Copy address</CopyButton>
+                {ADDRESS_OPEN.includes(order.status) && (
+                  <button type="button" className="ad-btn" disabled={busy} onClick={() => setEditing(true)}>
+                    Edit name, phone or address
+                  </button>
+                )}
+                {next.every((to) => to === "refunded" || isBack(to)) && (
+                  <button type="button" className="ad-btn ad-danger" disabled={busy} onClick={removeDetails}>
+                    Remove customer details
+                  </button>
+                )}
               </div>
             </>
           )}
