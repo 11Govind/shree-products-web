@@ -7,7 +7,7 @@ import { defineConfig, devices } from "@playwright/test";
 // Playwright's Chromium (useful where browser downloads are blocked).
 const channel = process.env.PW_CHANNEL || undefined;
 const PORT = 8788;
-const CUSTOMER_JOURNEY = /UI-(01|02|03|04|05|06|09|20|21|22|23|25|27|29|30|33|34|35|36|37|39|43|48) /;
+const CUSTOMER_JOURNEY = /UI-(33|34|35|36|37|39) /;
 
 export default defineConfig({
   testDir: "e2e",

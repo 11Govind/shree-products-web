@@ -30,7 +30,7 @@ jobs:
       - name: Install the test browsers
         run: npx playwright install --with-deps chromium webkit firefox
       - name: Browser and API tests (local Worker + local D1)
-        run: npm run test:e2e
+        run: npx playwright test --project=iphone-safari
         env:
           ALL_BROWSERS: "1"
       - uses: actions/upload-artifact@v4

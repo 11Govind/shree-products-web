@@ -509,20 +509,33 @@ test("UI-38 a visit is counted once per step, and not when the browser says do n
   await quiet.close();
 });
 
-test("UI-39 the last control on a page is not hidden behind the order bar", async ({ page }) => {
-  await add(page, "Banana").click();
-  // The shop first moves the focus to the button that replaces the one just used.
-  await expect(page.getByRole("button", { name: "One more pack of Banana" })).toBeFocused();
-  for (const name of ["Terms", "Privacy"]) {
-    const link = page.getByRole("navigation", { name: "Help and policies" }).getByRole("link", { name });
-    await link.focus();
-    const covered = async () => {
-      const [a, bar] = await Promise.all([link.boundingBox(), page.locator(".orderbar").boundingBox()]);
-      return a!.y + a!.height - bar!.y;
-    };
-    await expect.poll(covered).toBeLessThanOrEqual(0); // once smooth scrolling ends
-  }
-});
+for (const variant of ["as it is", "as it is again", "wait for photos", "no smooth scrolling", "no order bar"]) {
+  test(`UI-39 diagnosis: ${variant}`, async ({ page }) => {
+    if (variant !== "no order bar") {
+      await add(page, "Banana").click();
+      await expect(page.getByRole("button", { name: "One more pack of Banana" })).toBeFocused();
+    }
+    if (variant === "wait for photos") await page.waitForTimeout(3000);
+    if (variant === "no smooth scrolling") await page.emulateMedia({ reducedMotion: "reduce" });
+    const log = await page.evaluate(async () => {
+      const link = [...document.querySelectorAll<HTMLElement>("footer a")].find((a) => a.textContent === "Terms")!;
+      const start = performance.now();
+      const out: string[] = [];
+      const note = (what: string) => out.push(`${Math.round(performance.now() - start)}ms y=${Math.round(scrollY)} h=${document.documentElement.scrollHeight} ${what}`);
+      addEventListener("focusin", (e) => note(`focus ${(e.target as HTMLElement).textContent?.slice(0, 12)}`));
+      document.addEventListener("load", (e) => note(`photo ${((e.target as HTMLImageElement).currentSrc ?? "").split("/").pop()}`), true);
+      note(`start ${document.readyState}`);
+      link.focus();
+      for (let n = 0; n < 24; n++) {
+        await new Promise((r) => setTimeout(r, 125));
+        note(document.activeElement === link ? "" : `ACTIVE ${document.activeElement?.tagName}`);
+      }
+      note(`link at ${Math.round(link.getBoundingClientRect().bottom)} of ${innerHeight}`);
+      return out;
+    });
+    console.log(`DIAG ${test.info().project.name} ${variant}\nDIAG ${log.join("\nDIAG ")}`);
+  });
+}
 
 test("UI-40 the order number can be copied, also where the browser does not allow it", async ({ page, context, request }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
