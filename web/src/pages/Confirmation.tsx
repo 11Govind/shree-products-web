@@ -3,7 +3,7 @@ import { BRAND } from "../../../shared/facts";
 import { whatsappOrderText } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { loadLastOrder, type LastOrder } from "../orderStorage";
-import { OrderLines, WhatsApp } from "../parts";
+import { OrderCode, OrderLines, WhatsApp } from "../parts";
 import { Link, usePageTitle } from "../router";
 import { TrackPage } from "./Track";
 
@@ -18,8 +18,8 @@ function ThankYou({ receipt, customer }: LastOrder) {
     <main className="page wrap">
       <h1>Thank you, {customer.name.split(" ")[0]}.</h1>
       <p className="lede">Your order is placed. Send it to us on WhatsApp too, so we can confirm it quickly.</p>
-      <p className="order-code">
-        Order number <strong className="num">{receipt.code}</strong>
+      <p className="order-number">
+        Order number <OrderCode code={receipt.code} />
       </p>
       <p className="muted">Keep this number. You need it, with your mobile number, to track or cancel the order.</p>
       <div className="actions">

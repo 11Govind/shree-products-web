@@ -1,5 +1,5 @@
-// Our story and the policies. Everything here is either a published fact, what
-// the software really does, or text the owner typed in the admin.
+// Our story and the policies. Everything here is either a published fact or
+// what the software really does.
 import type { ReactNode } from "react";
 import { ADDRESS, BRAND, FSSAI, INSTAGRAM, MAKER, PAGES, PHONE_DISPLAY, TAGLINE, WHATSAPP } from "../../../shared/facts";
 import { formatRupees } from "../../../shared/pricing";
@@ -20,8 +20,6 @@ function Info({ path, heading, children }: { path: string; heading: string; chil
 }
 
 const Ask = ({ children }: { children: ReactNode }) => <WhatsApp text="Hello Shree Products, I have a question.">{children}</WhatsApp>;
-/** Keeps the line breaks the owner typed. */
-const Typed = ({ children }: { children: string }) => <p className="typed">{children}</p>;
 
 export function AboutPage() {
   return (
@@ -59,7 +57,6 @@ export function AboutPage() {
 
 export function ShippingPage() {
   const { catalogue } = useShop();
-  const time = catalogue?.shop.deliveryTime;
   return (
     <Info path="/shipping" heading="Delivery">
       <h2>What it costs</h2>
@@ -72,13 +69,9 @@ export function ShippingPage() {
       <h2>Where we send</h2>
       <p>To any address in India, by India Post.</p>
       <h2>How long it takes</h2>
-      {time ? (
-        <Typed>{time}</Typed>
-      ) : (
-        <p>
-          It depends on where you live. <Ask>Ask us on WhatsApp</Ask> with your PIN code before you order.
-        </p>
-      )}
+      <p>
+        It depends on where you live. <Ask>Ask us on WhatsApp</Ask> with your PIN code before you order.
+      </p>
       <h2>What happens after you order</h2>
       <ol>
         <li>We confirm your order on WhatsApp.</li>
@@ -93,8 +86,6 @@ export function ShippingPage() {
 }
 
 export function RefundsPage() {
-  const { catalogue } = useShop();
-  const policy = catalogue?.shop.returnsPolicy;
   return (
     <Info path="/refunds" heading="Cancellations and refunds">
       <h2>Cancelling an order</h2>
@@ -106,13 +97,9 @@ export function RefundsPage() {
         Once we have confirmed it, <Ask>message us on WhatsApp</Ask> with your order number.
       </p>
       <h2>If something is wrong with your parcel</h2>
-      {policy ? (
-        <Typed>{policy}</Typed>
-      ) : (
-        <p>
-          <Ask>Message us on WhatsApp</Ask> with your order number and a photo of the problem, and we will reply there.
-        </p>
-      )}
+      <p>
+        <Ask>Message us on WhatsApp</Ask> with your order number and a photo of the problem, and we will reply there.
+      </p>
     </Info>
   );
 }
@@ -127,11 +114,12 @@ export function PrivacyPage() {
         <li>India Post gets the name, address and phone number on the parcel.</li>
         <li>WhatsApp carries the messages we send each other.</li>
         <li>Cloudflare runs this website and stores the orders for us.</li>
-        <li>An email service tells us when an order arrives. That email has the order number and items, not your name, phone or address.</li>
       </ul>
       <p>We do not sell your details or use them for advertising.</p>
+      <h2>If we take a photo of your order</h2>
+      <p>We may add a photo of your order. It shows on your tracking page, and at a private link that we send only to you.</p>
       <h2>If you write a review</h2>
-      <p>We show the first name, stars and words you send, after we have checked them.</p>
+      <p>We show the first name, stars, words and photo you send, after we have checked them. We remove hidden data from the photo, such as where it was taken.</p>
       <h2>In your browser</h2>
       <p>
         This site has no advertising or tracking cookies. Your browser remembers your cart, and the address you are typing until you order or close the
@@ -141,7 +129,7 @@ export function PrivacyPage() {
       <h2>Having your details removed</h2>
       <p>
         We keep them until you ask us to remove them. <Ask>Message us on WhatsApp</Ask> from the number you ordered with. Once your order is complete,
-        we remove your name, phone and address, from any review too, and keep only what was sold, for how much, and the payment reference.
+        we remove your name, phone and address, the photo of your order, and the name and photo on any review. We keep only what was sold, for how much, and the payment reference.
       </p>
       <Contact />
     </Info>
@@ -176,12 +164,9 @@ export function TermsPage() {
 }
 
 function Contact() {
-  const { catalogue } = useShop();
-  const { grievanceName = "", grievanceContact = "" } = catalogue?.shop ?? {};
   return (
     <>
       <h2>Questions and complaints</h2>
-      {grievanceName || grievanceContact ? <Typed>{[grievanceName, grievanceContact].filter(Boolean).join("\n")}</Typed> : null}
       <p>
         <Ask>WhatsApp</Ask> or call <a href={`tel:+${WHATSAPP}`}>{PHONE_DISPLAY}</a>.
       </p>

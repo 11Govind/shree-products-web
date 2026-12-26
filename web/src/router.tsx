@@ -25,7 +25,7 @@ export function usePath(): string {
     let last = location.pathname;
     const update = () => {
       setPath(location.pathname);
-      if (section) requestAnimationFrame(scrollToSection);
+      if (section) requestAnimationFrame(() => scrollToSection());
       else if (location.pathname !== last) window.scrollTo({ top: 0, behavior: "instant" });
       last = location.pathname;
     };
@@ -43,11 +43,29 @@ export function usePath(): string {
   return path;
 }
 
-export function scrollToSection(): void {
+function scrollToSection(behavior: ScrollBehavior = "auto"): void {
   const target = section ? document.getElementById(section) : null;
   if (!target) return;
-  target.scrollIntoView();
+  target.scrollIntoView({ behavior });
   focusOn(target);
+}
+
+/**
+ * Goes to the section in the address a page was opened with, such as
+ * "/#questions". Safari moves back to the top while a page is still loading,
+ * so this goes there again once it has loaded, unless the visitor has moved.
+ */
+export function useOpenedSection(ready: boolean): void {
+  useEffect(() => {
+    if (!ready || !section) return;
+    if (document.readyState === "complete") return scrollToSection();
+    scrollToSection("instant");
+    const stop = new AbortController();
+    const again = () => requestAnimationFrame(() => stop.signal.aborted || scrollToSection("instant"));
+    window.addEventListener("load", again, { once: true, signal: stop.signal });
+    for (const moved of ["wheel", "touchstart", "keydown"]) window.addEventListener(moved, () => stop.abort(), { once: true, passive: true, signal: stop.signal });
+    return () => stop.abort();
+  }, [ready]);
 }
 
 function focusOn(target: HTMLElement): void {

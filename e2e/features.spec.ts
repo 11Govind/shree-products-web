@@ -1,4 +1,5 @@
 // Confirming, cancelling, reviews, removing details, shop texts and counts.
+import { readFileSync } from "node:fs";
 import { customer, expect, order, signIn, test } from "./helpers";
 
 const track = { phone: customer.phone };
@@ -128,19 +129,6 @@ test("REV-01 only a delivered order can be reviewed, once per fruit, and only ap
   expect(await shown()).toHaveLength(0);
 });
 
-test("ADM-21 shop texts are saved as plain text and shown on the pages", async ({ request }) => {
-  const headers = await signIn(request);
-  const save = (data: unknown) => request.patch("/api/admin/shop", { headers, data });
-  const nasty = "Test </script><script>alert(1)</script> 3 days";
-  expect(await (await save({ deliveryTime: nasty, upi_id: "x", delivery_fee_paise: "0" })).json()).toMatchObject({ deliveryTime: nasty });
-  const html = await (await request.get("/shipping")).text();
-  expect(html).not.toContain("<script>alert(1)");
-  const shop = await (await request.get("/api/products")).json();
-  expect(shop.shop.deliveryTime).toBe(nasty);
-  expect(shop.delivery.deliveryFeePaise).toBe(8000); // only the listed texts can be changed here
-  await save({ deliveryTime: "" });
-});
-
 test("ADM-22 numbers add up visits and paid orders", async ({ request }) => {
   const headers = await signIn(request);
   const read = async () => (await request.get("/api/admin/numbers", { headers })).json();
@@ -152,4 +140,115 @@ test("ADM-22 numbers add up visits and paid orders", async ({ request }) => {
   expect(after.events.cart - (before.events.cart ?? 0)).toBe(1);
   expect(after.orders.placed - before.orders.placed).toBe(1);
   expect(after.orders.takingsPaise - before.orders.takingsPaise).toBe(48000);
+});
+
+test("ADM-24 the owner can change the phone and address until the parcel is sent", async ({ request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  const change = (data: unknown) => request.patch(`/api/admin/orders/${o.code}/customer`, { headers, data });
+  const bad = await change({ ...customer, phone: "123" });
+  expect(bad.status()).toBe(422);
+  expect(Object.keys((await bad.json()).fields)).toEqual(["phone"]);
+  const saved = await (await change({ ...customer, phone: "9811100000", addressLine1: "5 New Road" })).json();
+  expect(saved).toMatchObject({ phone: "9811100000", addressLine1: "5 New Road", totalPaise: 48000, status: "pending" });
+  expect(saved.history[0]).toMatchObject({ note: "Name, phone or address changed", actor: "admin" });
+  // Tracking now needs the new number.
+  expect((await request.post("/api/orders/track", { data: { code: o.code, ...track } })).status()).toBe(404);
+  expect((await request.post("/api/orders/track", { data: { code: o.code, phone: "9811100000" } })).status()).toBe(200);
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  expect((await change(customer)).status()).toBe(409);
+});
+
+test("ORD-22 from payment onwards nobody can cancel: not the customer, and not the owner", async ({ request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  const move = (from: string, to: string) => request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  const steps = ["pending", "paid", "processing", "shipped", "delivered"];
+  for (let i = 1; i < steps.length; i++) {
+    const status = steps[i]!;
+    expect((await move(steps[i - 1]!, status)).status()).toBe(200);
+    expect((await request.post("/api/orders/cancel", { data: { code: o.code, ...track } })).status(), `customer, ${status}`).toBe(409);
+    expect((await move(status, "cancelled")).status(), `owner, ${status}`).toBe(400);
+    const now = await (await request.post("/api/orders/track", { data: { code: o.code, ...track } })).json();
+    expect(now, status).toMatchObject({ canCancel: false, order: { status } });
+  }
+  // Undoing back to unpaid does not let the customer cancel again.
+  for (const [from, to] of [["delivered", "shipped"], ["shipped", "processing"], ["processing", "paid"], ["paid", "pending"]]) await move(from!, to!);
+  expect((await request.post("/api/orders/cancel", { data: { code: o.code, ...track } })).status()).toBe(409);
+});
+
+test("REV-02 a review photo is private until approved, has no location in it, and can be deleted", async ({ request }) => {
+  const headers = await signIn(request);
+  const photo = readFileSync("e2e/fixtures/small-with-location.jpg").toString("base64");
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"], ["shipped", "delivered"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  const review = (over: object) => request.post("/api/reviews", { data: { code: o.code, ...track, rating: 5, firstName: "Test", slug: "dried-pineapple", photo, ...over } });
+  expect((await review({ photo: Buffer.from("<svg onload=alert(1)>").toString("base64") })).status()).toBe(400);
+  expect((await review({ photo: "A".repeat(500_000) })).status()).toBe(413);
+  expect((await review({})).status()).toBe(201); // the refused ones did not use up the review
+
+  const mine = async () => (await (await request.get("/api/admin/reviews", { headers })).json()).reviews.find((r: { code: string }) => r.code === o.code);
+  const { id, photo: has } = await mine();
+  expect(has).toBe(true);
+  const shop = `/api/reviews/${id}/photo`;
+  const own = `/api/admin/reviews/${id}/photo`;
+  expect((await request.get(shop)).status()).toBe(404);
+  const res = await request.get(own, { headers });
+  expect(res.headers()["content-type"]).toBe("image/jpeg");
+  expect((await res.body()).toString("latin1")).not.toMatch(/Exif|TestPhoneMaker/);
+
+  const moderate = (data: object) => request.patch(`/api/admin/reviews/${id}`, { headers, data });
+  await moderate({ status: "approved" });
+  expect((await request.get(shop)).status()).toBe(200);
+  await moderate({ removePhoto: true });
+  expect(await mine()).toMatchObject({ photo: false, status: "approved" });
+  expect((await request.get(shop)).status()).toBe(404);
+  await moderate({ status: "rejected" });
+
+  // Removing the customer's details removes their photo too.
+  expect((await review({ slug: "dried-banana-sukeli" })).status()).toBe(201);
+  const second = (await mine()).id;
+  expect((await request.get(`/api/admin/reviews/${second}/photo`, { headers })).status()).toBe(200);
+  await request.post(`/api/admin/orders/${o.code}/remove-details`, { headers, data: {} });
+  expect((await request.get(`/api/admin/reviews/${second}/photo`, { headers })).status()).toBe(404);
+});
+
+test("PAR-01 an order photo has a private link that stops working when it is replaced or removed", async ({ request }) => {
+  const headers = await signIn(request);
+  const photo = readFileSync("e2e/fixtures/small-with-location.jpg").toString("base64");
+  const { order: o } = await (await order(request)).json();
+  const put = (value: unknown) => request.put(`/api/admin/orders/${o.code}/photo`, { headers, data: { photo: value } });
+  expect((await put(Buffer.from("<svg/>").toString("base64"))).status()).toBe(400);
+  expect((await put(undefined)).status()).toBe(400);
+
+  const first = (await (await put(photo)).json()).orderPhoto;
+  expect(first).toMatch(/^[0-9a-f]{32}$/);
+  const picture = await request.get(`/photo/${first}.jpg`);
+  expect(picture.headers()["content-type"]).toBe("image/jpeg");
+  expect(picture.headers()["x-robots-tag"]).toBe("noindex");
+  expect((await picture.body()).toString("latin1")).not.toMatch(/Exif|TestPhoneMaker/);
+  const html = await (await request.get(`/photo/${first}`)).text();
+  expect(html).toMatch(new RegExp(`property="og:image" content="[^"]*/photo/${first}.jpg"`));
+  for (const secret of [o.code, customer.name, customer.addressLine1, "98765"]) expect(html).not.toContain(secret);
+  const seen = await (await request.post("/api/orders/track", { data: { code: o.code, ...track } })).json();
+  expect(seen.orderPhoto).toBe(first);
+
+  const second = (await (await put(photo)).json()).orderPhoto;
+  expect(second).not.toBe(first);
+  expect((await request.get(`/photo/${first}.jpg`)).status()).toBe(404);
+  expect((await request.get(`/photo/${first}`)).status()).toBe(404);
+  const after = await (await put(null)).json();
+  expect(after.orderPhoto).toBeNull();
+  expect(after.history.slice(0, 3).map((h: { note: string }) => h.note)).toEqual(["Photo removed", "Photo added", "Photo added"]);
+  expect((await request.get(`/photo/${second}.jpg`)).status()).toBe(404);
+
+  // Removing the customer's details removes the photo too.
+  const third = (await (await put(photo)).json()).orderPhoto;
+  for (const [from, to] of [["pending", "paid"], ["paid", "processing"], ["processing", "shipped"], ["shipped", "delivered"], ["delivered", "refunded"]]) {
+    expect((await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } })).status()).toBe(200);
+    expect((await put(photo)).status(), to).toBe(200); // at every step
+  }
+  await request.post(`/api/admin/orders/${o.code}/remove-details`, { headers, data: {} });
+  expect((await request.get(`/photo/${third}.jpg`)).status()).toBe(404);
+  expect((await put(photo)).status()).toBe(409);
 });

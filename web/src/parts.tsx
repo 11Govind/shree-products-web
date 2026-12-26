@@ -1,11 +1,12 @@
 // Pieces used on more than one page.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ADDRESS, BRAND, FSSAI, INSTAGRAM, KANNADA, MAKER, PHONE_DISPLAY, sugarNote, WHATSAPP } from "../../shared/facts";
 import type { Pack, Product } from "../../shared/catalogue";
 import { formatRupees, MAX_QUANTITY_PER_LINE, type Quote } from "../../shared/pricing";
 import { waLink, type OrderLine, type Review } from "../../shared/orders";
 import { BrandMark } from "./BrandMark";
 import { MESSAGES, PHOTOS, STEPS, type Photo } from "./content";
+import { shrinkPhoto } from "./photo";
 import { Link } from "./router";
 import { packCount, useShop } from "./shop";
 
@@ -73,7 +74,7 @@ export function Quantity({ product, variant }: Pack) {
   const plus = useRef<HTMLButtonElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const n = cart[variant.sku] ?? 0;
-  if (!variant.inStock) return <p className="soldout">Sold out for now.</p>;
+  if (!variant.inStock) return <p className="soldout">Out of stock</p>;
 
   // Keep keyboard focus on the control that replaces the one just used.
   const change = (to: number) => {
@@ -158,6 +159,68 @@ export function DiscoveryPack() {
   );
 }
 
+/** Chooses one photo and makes it small. `photo` is shown beside the buttons; onChange("") means removed. */
+export function PhotoPicker({ photo, hint, busy = false, onChange, onOpening }: { photo: string; hint: string; busy?: boolean; onChange: (photo: string) => void; onOpening?: (opening: boolean) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const [opening, setOpening] = useState(false);
+  const [problem, setProblem] = useState("");
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    const working = (now: boolean) => {
+      setOpening(now);
+      onOpening?.(now);
+    };
+    setProblem("");
+    working(true);
+    try {
+      onChange(await shrinkPhoto(file));
+    } catch {
+      setProblem("This photo could not be opened. Please try another one, or a screenshot of it.");
+    }
+    working(false);
+  };
+  return (
+    <div className="field">
+      <p id={id} className="hint">
+        {hint}
+      </p>
+      <div className="add-photo">
+        {photo && <img src={photo} alt="The photo you chose" width={88} height={88} />}
+        <label className="btn btn-small btn-line">
+          {opening ? "Opening…" : busy ? "Please wait…" : photo ? "Change the photo" : "Add a photo"}
+          <input
+            ref={input}
+            type="file"
+            className="sr"
+            accept="image/*"
+            aria-describedby={id}
+            disabled={busy || opening}
+            onChange={(e) => {
+              void choose(e.target.files?.[0]);
+              e.target.value = ""; // so the same photo can be chosen again
+            }}
+          />
+        </label>
+        {photo && (
+          <button
+            type="button"
+            className="text-link"
+            disabled={busy}
+            onClick={() => {
+              onChange("");
+              input.current?.focus();
+            }}
+          >
+            Remove photo
+          </button>
+        )}
+      </div>
+      <Problem>{problem}</Problem>
+    </div>
+  );
+}
+
 /** Rows such as "2 × Dried Banana (Sukeli), 100 g   ₹240", then any extra rows. */
 export function OrderLines({ lines, children }: { lines: OrderLine[]; children?: ReactNode }) {
   return (
@@ -172,6 +235,38 @@ export function OrderLines({ lines, children }: { lines: OrderLine[]; children?:
       ))}
       {children}
     </ul>
+  );
+}
+
+/** The order number with a button that copies it. */
+export function OrderCode({ code }: { code: string }) {
+  const number = useRef<HTMLElement>(null);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!said) return;
+    const timer = setTimeout(() => setSaid(""), 4000);
+    return () => clearTimeout(timer);
+  }, [said]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setSaid("Copied");
+    } catch {
+      // Some in-app browsers do not allow copying: select it, ready to copy by hand.
+      if (number.current) getSelection()?.selectAllChildren(number.current);
+      setSaid("Selected. Now choose Copy.");
+    }
+  };
+  return (
+    <span className="order-code">
+      <strong ref={number} className="num">
+        {code}
+      </strong>
+      <button type="button" className="btn btn-small btn-line" onClick={() => void copy()}>
+        Copy<span className="sr"> order number</span>
+      </button>
+      <span role="status">{said}</span>
+    </span>
   );
 }
 
@@ -236,7 +331,7 @@ export function Totals({ quote }: { quote: Quote }) {
   );
 }
 
-export function ReviewList({ reviews, showFruit = true }: { reviews: Review[]; showFruit?: boolean }) {
+export function ReviewList({ reviews, showFruit = true, photos = "/api/reviews" }: { reviews: Review[]; showFruit?: boolean; photos?: string }) {
   return (
     <ul className="reviews">
       {reviews.map((r) => (
@@ -246,6 +341,11 @@ export function ReviewList({ reviews, showFruit = true }: { reviews: Review[]; s
             {"☆".repeat(5 - r.rating)}
           </span>
           {r.text && <blockquote>{r.text}</blockquote>}
+          {r.photo && (
+            <a className="review-photo" href={`${photos}/${r.id}/photo`} target="_blank" rel="noopener">
+              <img src={`${photos}/${r.id}/photo`} alt={`${r.product}, photo by ${r.firstName}`} width={160} height={160} loading="lazy" />
+            </a>
+          )}
           <p>
             <strong>{r.firstName}</strong>
             {showFruit && `, on ${r.product}`}

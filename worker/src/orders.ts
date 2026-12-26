@@ -3,9 +3,9 @@
 
 import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt, type TrackStep } from "../../shared/orders";
 import type { Quote } from "../../shared/pricing";
-import { alertOwner } from "./alert";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
+import { cleanPhoto, MAX_PHOTO_BODY, photoResponse } from "./photo";
 import { parseWantedPacks, type WantedPack } from "./validate";
 
 const PLACE_LIMIT = { name: "order", max: 30, windowSeconds: 3600 };
@@ -89,7 +89,7 @@ interface NewOrder {
 
 const findByKey = (env: Env, key: string) => env.DB.prepare("SELECT * FROM orders WHERE client_key = ?1").bind(key).first<SavedOrder>();
 
-export async function placeOrder(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function placeOrder(request: Request, env: Env): Promise<Response> {
   const body = await readJson(request);
   const key = body.clientKey;
   if (typeof key !== "string" || !/^[0-9a-f-]{36}$/.test(key)) throw new HttpError(400, "Missing order key.");
@@ -118,7 +118,6 @@ export async function placeOrder(request: Request, env: Env, ctx: ExecutionConte
     const source = typeof body.source === "string" && /^[a-z0-9_.-]{1,24}$/.test(body.source) ? body.source : null;
     if (await createOrder(env, order, source)) {
       const created = await receipt(env, await mustFind(env, key));
-      ctx.waitUntil(alertOwner(env, created, "New", new URL(request.url).origin));
       return json({ order: created }, 201);
     }
   }
@@ -127,7 +126,6 @@ export async function placeOrder(request: Request, env: Env, ctx: ExecutionConte
   if (!earlier && (await isRepeatOf(saved))) return json({ order: await receipt(env, saved) });
   await correctOrder(env, saved, order);
   const corrected = await receipt(env, await mustFind(env, key));
-  ctx.waitUntil(alertOwner(env, corrected, "Corrected", new URL(request.url).origin));
   return json({ order: corrected });
 }
 
@@ -211,13 +209,14 @@ async function findByCodeAndPhone(env: Env, body: Record<string, unknown>): Prom
 }
 
 async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown>> {
-  const [history, items] = await Promise.all([
+  const [history, photo, items] = await Promise.all([
     env.DB.prepare(
       `SELECT to_status AS status, MAX(at) AS at FROM order_status_history
        WHERE order_id = ?1 AND from_status IS NOT to_status GROUP BY to_status`,
     )
       .bind(row.id)
       .all<{ status: OrderStatus; at: string }>(),
+    env.DB.prepare("SELECT token FROM order_photos WHERE order_id = ?1").bind(row.id).first<{ token: string }>(),
     row.status === "delivered"
       ? env.DB.prepare(
           `SELECT DISTINCT p.slug, p.name, EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = ?1 AND r.product_id = p.id) AS reviewed
@@ -239,6 +238,7 @@ async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown
     city: row.city,
     pincode: row.pincode,
     trackingNumber: row.tracking_number,
+    orderPhoto: photo?.token ?? null,
     closedAt: closed ? (times.get(row.status) ?? null) : null,
     steps: TRACK_STEPS.map((step, i) => ({ step, done: i <= reached, at: i <= reached ? (times.get(step) ?? null) : null })),
     reviewable: (items?.results ?? []).map((p) => ({ ...p, reviewed: p.reviewed === 1 })),
@@ -252,7 +252,7 @@ export async function trackOrder(request: Request, env: Env): Promise<Response> 
 }
 
 /** A customer may cancel until the owner has confirmed the order. */
-export async function cancelOrder(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function cancelOrder(request: Request, env: Env): Promise<Response> {
   await countHit(request, env, TRACK_LIMIT);
   const body = await readJson(request);
   const row = await findByCodeAndPhone(env, body);
@@ -271,7 +271,6 @@ export async function cancelOrder(request: Request, env: Env, ctx: ExecutionCont
     if (now.status === "cancelled") return json(await tracking(env, now)); // a second tap, or a lost reply
     throw new HttpError(409, "We have already confirmed this order, so it can't be cancelled here. Please message us on WhatsApp.");
   }
-  ctx.waitUntil(alertOwner(env, await receipt(env, now), "Cancelled", new URL(request.url).origin));
   return json(await tracking(env, now));
 }
 
@@ -281,28 +280,41 @@ const plain = (value: unknown, max: number): string =>
 /** Only someone holding a delivered order can review, once per fruit. Shown after the owner approves it. */
 export async function addReview(request: Request, env: Env): Promise<Response> {
   await countHit(request, env, TRACK_LIMIT);
-  const body = await readJson(request);
+  const body = await readJson(request, MAX_PHOTO_BODY);
   const row = await findByCodeAndPhone(env, body);
   if (row.status !== "delivered") throw new HttpError(409, "You can review an order once it has been delivered.");
   const { rating } = body;
   const firstName = plain(body.firstName, 40);
   if (!Number.isInteger(rating) || (rating as number) < 1 || (rating as number) > 5) throw new HttpError(400, "Choose 1 to 5 stars.");
   if (!firstName) throw new HttpError(400, "Please enter the first name to show with your review.");
-  const added = await env.DB.prepare(
+  const photo = typeof body.photo === "string" ? cleanPhoto(body.photo) : undefined;
+  if (photo === null) throw new HttpError(400, "That photo cannot be used. Please choose another, or send the review without one.");
+  const id = crypto.randomUUID();
+  const review = env.DB.prepare(
     `INSERT INTO reviews (id, order_id, product_id, rating, body, first_name)
      SELECT ?1, i.order_id, p.id, ?4, ?5, ?6 FROM order_items i JOIN variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id
      WHERE i.order_id = ?2 AND p.slug = ?3 LIMIT 1 ON CONFLICT (order_id, product_id) DO NOTHING`,
-  )
-    .bind(crypto.randomUUID(), row.id, plain(body.slug, 60), rating, plain(body.text, 1000), firstName)
-    .run();
-  if (added.meta.changes !== 1) throw new HttpError(409, "You have already reviewed this fruit, or it was not in this order.");
+  ).bind(id, row.id, plain(body.slug, 60), rating, plain(body.text, 1000), firstName);
+  const [added] = await env.DB.batch([
+    review,
+    ...(photo ? [env.DB.prepare("INSERT INTO review_photos (review_id, jpeg) SELECT id, ?2 FROM reviews WHERE id = ?1").bind(id, photo)] : []),
+  ]);
+  if (added?.meta.changes !== 1) throw new HttpError(409, "You have already reviewed this fruit, or it was not in this order.");
   return json(await tracking(env, row), 201);
 }
 
 export async function listReviews(_request: Request, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at
+    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at,
+            EXISTS (SELECT 1 FROM review_photos f WHERE f.review_id = r.id) AS photo
      FROM reviews r JOIN products p ON p.id = r.product_id WHERE r.status = 'approved' ORDER BY r.created_at DESC LIMIT 60`,
-  ).all();
-  return json({ reviews: results }, 200, { "cache-control": "public, max-age=60" });
+  ).all<{ photo: number }>();
+  return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })) }, 200, { "cache-control": "public, max-age=60" });
+}
+
+/** The photo of a review that is shown in the shop. */
+export async function reviewPhoto(_request: Request, env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT f.jpeg FROM review_photos f JOIN reviews r ON r.id = f.review_id WHERE r.id = ?1 AND r.status = 'approved'").bind(id).first<{ jpeg: string }>();
+  if (!row) throw new HttpError(404, "Not found.");
+  return photoResponse(row.jpeg, "public, max-age=3600");
 }

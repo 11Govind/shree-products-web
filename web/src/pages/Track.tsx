@@ -1,10 +1,10 @@
 import { useRef, useState, type FormEvent } from "react";
 import { PAGES, PHONE_DISPLAY } from "../../../shared/facts";
-import type { OrderStatus, TrackStep } from "../../../shared/orders";
+import { ADDRESS_OPEN, type OrderStatus, type TrackStep } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { ApiError, cancelOrder, sendReview, trackOrder, type Tracking } from "../api";
 import { MESSAGES } from "../content";
-import { OrderLines, Problem, WhatsApp } from "../parts";
+import { OrderCode, OrderLines, PhotoPicker, Problem, WhatsApp } from "../parts";
 import { usePageTitle } from "../router";
 
 const STEP_TEXT: Record<TrackStep, string> = {
@@ -106,8 +106,8 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
   const [title, text] = order.status === "pending" && found.confirmed ? AWAITING_PAYMENT : NOW[order.status];
   return (
     <section className="panel" aria-label="Order status">
+      <OrderCode code={order.code} />
       <div aria-live="polite">
-        <p className="muted num">{order.code}</p>
         <h2>{title}</h2>
         <p>{text}</p>
       </div>
@@ -122,6 +122,7 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
           ))}
         </ol>
       )}
+      {found.orderPhoto && <img className="order-photo" src={`/photo/${found.orderPhoto}.jpg`} alt="Your order" loading="lazy" />}
       {found.trackingNumber && (
         <p>
           India Post tracking number <strong className="num">{found.trackingNumber}</strong>
@@ -140,6 +141,11 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
       <p className="muted">
         Going to {found.city}, {found.pincode}
       </p>
+      {ADDRESS_OPEN.includes(order.status) && (
+        <p>
+          <WhatsApp text={`Hello Shree Products, please change my order ${order.code}.\nNew address:\nNew mobile number:`}>Change the address or phone number</WhatsApp>
+        </p>
+      )}
       {found.canCancel && <Cancel code={order.code} phone={usedPhone} update={update} refused={setRefused} />}
       <Problem>{refused}</Problem>
       {found.reviewable.length > 0 && <Reviews found={found} phone={usedPhone} update={update} />}
@@ -206,6 +212,8 @@ function Reviews({ found, phone, update }: { found: Tracking; phone: string; upd
   const [rating, setRating] = useState(0);
   const [text, setText] = useState("");
   const [firstName, setFirstName] = useState("");
+  const [photo, setPhoto] = useState("");
+  const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState("");
   const [thanks, setThanks] = useState("");
   const [busy, setBusy] = useState(false);
@@ -218,10 +226,11 @@ function Reviews({ found, phone, update }: { found: Tracking; phone: string; upd
     setBusy(true);
     setProblem("");
     try {
-      update(await sendReview({ code: found.order.code, phone, slug: current.slug, rating, text, firstName }));
+      update(await sendReview({ code: found.order.code, phone, slug: current.slug, rating, text, firstName, ...(photo && { photo: photo.split(",")[1] }) }));
       setThanks(`Thank you. Your review of ${current.name} will show after we have checked it.`);
       setRating(0);
       setText("");
+      setPhoto("");
     } catch (error) {
       setProblem(reason(error));
     }
@@ -258,12 +267,13 @@ function Reviews({ found, phone, update }: { found: Tracking; phone: string; upd
             <label htmlFor="r-text">Your review (optional)</label>
             <textarea id="r-text" rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
+          <PhotoPicker photo={photo} hint="You can add one photo of the fruit. Please leave out faces and addresses." onChange={setPhoto} onOpening={setOpening} />
           <div className="field">
             <label htmlFor="r-name">First name, shown with your review</label>
             <input id="r-name" value={firstName} maxLength={40} required autoComplete="given-name" onChange={(e) => setFirstName(e.target.value)} />
           </div>
           <Problem>{problem}</Problem>
-          <button type="submit" className="btn btn-small" disabled={busy}>
+          <button type="submit" className="btn btn-small" disabled={busy || opening}>
             {busy ? "Sending…" : "Send review"}
           </button>
         </form>

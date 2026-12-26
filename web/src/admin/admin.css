@@ -36,6 +36,8 @@
 .ad-pager { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 20px; }
 .ad-cols, .ad-col { display: grid; gap: 16px; align-content: start; }
 .ad-card { padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.ad-col > *, .ad-cols > * { min-width: 0; }
+.ad-card, .ad-table td:nth-child(3) { overflow-wrap: anywhere; }
 .ad-card address { margin-bottom: 14px; font-style: normal; }
 .ad-card address a { display: inline-block; padding-block: 6px; color: inherit; font-weight: 600; }
 .ad-card .btn { margin-top: 4px; }
@@ -49,8 +51,6 @@
 .ad-packs li > strong { flex: 1 1 220px; }
 .ad-packs form { display: flex; align-items: center; gap: 8px; }
 .ad-packs input[type="number"] { width: 90px; min-height: 44px; padding: 0 10px; border: 1.5px solid var(--field); border-radius: 8px; }
-.ad-switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
-.ad-switch input { width: 22px; height: 22px; }
 .ad-login { display: grid; gap: 16px; justify-items: center; max-width: 360px; margin: 12vh auto 0; padding: 20px; }
 .ad-login form { display: grid; gap: 16px; width: 100%; }
 @media (width >= 860px) {
@@ -67,17 +67,21 @@
   .ad-table td[data-label]::after { content: " packs"; }
 }
 .ad-changes { margin-top: 28px; }
-.ad-notice { margin-bottom: 16px; padding: 12px 14px; background: var(--banana); }
-.ad-remove { margin-top: 10px; }
+.ad-remove { margin: 10px 8px 0 0; }
 .ad-reviews { display: grid; gap: 12px; margin-top: 16px; padding: 0; list-style: none; }
 .ad-reviews > li { display: grid; gap: 14px; }
 .ad-reviews form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; max-width: 560px; }
 .ad-reviews label { grid-column: 1 / -1; font-weight: 600; }
 .ad-reviews input { min-width: 0; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--field); border-radius: 8px; }
 .ad-reviews .ad-tools { margin-left: 0; }
-.ad-shop { max-width: 620px; margin-top: 20px; }
-.ad-shop .btn { justify-self: start; }
 .ad-numbers { width: 100%; max-width: 640px; margin-block: 16px; border-collapse: collapse; }
 .ad-numbers th, .ad-numbers td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; }
 .ad-numbers td.num { font-weight: 700; text-align: right; }
 .ad-numbers meter { width: 100%; min-width: 80px; height: 14px; }
+.ad-switch { display: inline-flex; align-items: center; gap: 12px; min-width: 168px; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 700; cursor: pointer; }
+.ad-switch::before { content: ""; flex: none; width: 52px; height: 30px; border: 2px solid var(--field); border-radius: 999px; background: radial-gradient(circle at 13px 50%, var(--field) 9px, transparent 10px) #fff; }
+.ad-switch[aria-checked="true"]::before { border-color: var(--leaf); background: radial-gradient(circle at 35px 50%, #fff 9px, transparent 10px) var(--leaf); }
+.ad-switch[aria-checked="false"] { color: var(--alert); }
+@media (forced-colors: active) { .ad-switch::before { forced-color-adjust: none; } }
+.ad-photo { display: grid; gap: 8px; justify-items: start; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ad-photo h3 { font-family: var(--text); font-size: 1.0625rem; font-weight: 600; }

@@ -37,10 +37,12 @@ export function CartPage() {
       <h1>Your cart</h1>
       <div className="two">
         <div>
-          <div className="meter">
-            <p>{quote.packs >= freeFromPacks ? "Delivery is free on this order." : quote.nudge}</p>
-            <progress max={freeFromPacks} value={Math.min(quote.packs, freeFromPacks)} aria-label={`${packCount(quote.packs)} of ${freeFromPacks} for free delivery`} />
-          </div>
+          {quote.packs > 0 && (
+            <div className="meter">
+              <p>{quote.packs >= freeFromPacks ? "Delivery is free on this order." : quote.nudge}</p>
+              <progress max={freeFromPacks} value={Math.min(quote.packs, freeFromPacks)} aria-label={`${packCount(quote.packs)} of ${freeFromPacks} for free delivery`} />
+            </div>
+          )}
           <ul className="cart-lines">
             {inCart.map(({ product, variant }) => (
               <li key={variant.sku}>
@@ -89,15 +91,17 @@ export function CartPage() {
           )}
         </div>
         <aside className="panel" aria-label="Order total">
-          <Totals quote={quote} />
           {quote.packs > 0 ? (
-            <Link className="btn btn-wide" href="/checkout">
-              Checkout, {formatRupees(quote.totalPaise)}
-            </Link>
+            <>
+              <Totals quote={quote} />
+              <Link className="btn btn-wide" href="/checkout">
+                Checkout, {formatRupees(quote.totalPaise)}
+              </Link>
+              <p className="muted">Nothing to pay now. We confirm on WhatsApp, then you pay by UPI.</p>
+            </>
           ) : (
-            <p>Everything in your cart is sold out for now.</p>
+            <p>Everything in your cart is out of stock.</p>
           )}
-          <p className="muted">Nothing to pay now. We confirm on WhatsApp, then you pay by UPI.</p>
         </aside>
       </div>
     </main>

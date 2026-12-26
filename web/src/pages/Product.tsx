@@ -152,7 +152,7 @@ export function ProductPage({ slug }: { slug: string }) {
           <div>
             <dt>Delivery</dt>
             <dd>
-              By India Post, anywhere in India. {catalogue.shop.deliveryTime} <Link href="/shipping">About delivery</Link>
+              By India Post, anywhere in India. <Link href="/shipping">About delivery</Link>
             </dd>
           </div>
           <div>
@@ -179,7 +179,7 @@ export function ProductPage({ slug }: { slug: string }) {
                 <span>
                   <strong>{p.shortName}</strong>
                   <br />
-                  <span className="num">{v.inStock ? `${formatRupees(v.pricePaise)} for ${v.packLabel}` : "Sold out for now"}</span>
+                  <span className="num">{v.inStock ? `${formatRupees(v.pricePaise)} for ${v.packLabel}` : "Out of stock"}</span>
                 </span>
               </Link>
             </li>

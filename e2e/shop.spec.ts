@@ -241,7 +241,7 @@ test("UI-25 checkout says what sold out, and marks required fields", async ({ pa
     await route.fulfill({ json: body });
   });
   await page.reload();
-  await expect(page.getByRole("alert")).toHaveText("Dried Chikku is sold out for now.");
+  await expect(page.getByRole("alert")).toHaveText("Dried Chikku is out of stock.");
   await expect(page.getByText("Your cart is empty.")).toHaveCount(0);
 });
 
@@ -280,10 +280,16 @@ test("UI-27 Back returns to the same place after using Choose your packs", async
   await page.goto("/track");
   await page.getByRole("link", { name: "Bulk orders" }).last().click();
   await expect(page.getByRole("heading", { name: "Buying in bulk?" })).toBeInViewport();
-  // And so does an address with a section in it, opened directly.
-  await page.goto("/cart");
-  await page.goto("/?ref=instagram#questions");
-  await expect(page.getByRole("heading", { name: "Questions people ask us" })).toBeInViewport();
+});
+
+test("UI-43 a link straight to a section opens there, every time", async ({ page }) => {
+  for (let i = 0; i < 10; i++) {
+    await page.goto("/cart");
+    await page.goto("/?ref=instagram#questions", { waitUntil: i % 2 ? "load" : "commit" });
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(400); // it must also stay there
+    await expect(page.getByRole("heading", { name: "Questions people ask us" })).toBeInViewport();
+  }
 });
 
 test("UI-28 fast clicks are all counted while a second tab is open", async ({ page, context }) => {
@@ -369,8 +375,17 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await expect(page.getByRole("alert")).toHaveText("Choose 1 to 5 stars.");
   await page.getByLabel("5 stars").check();
   await page.getByLabel("Your review (optional)").fill("Sweet test review");
+  const pick = page.getByLabel("Add a photo");
+  await pick.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a photo") });
+  await expect(page.getByRole("alert").filter({ hasText: "This photo could not be opened." })).toBeVisible();
+  await pick.setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByAltText("The photo you chose")).toBeVisible();
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  await expect(page.getByAltText("The photo you chose")).toHaveCount(0);
+  await pick.setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByAltText("The photo you chose")).toBeVisible();
   await page.getByRole("button", { name: "Send review" }).click();
-  await expect(page.getByRole("status")).toContainText("Your review of Dried Papaya will show after we have checked it.");
+  await expect(page.locator(".review-form").getByRole("status")).toContainText("Your review of Dried Papaya will show after we have checked it.");
 
   await page.goto("/admin");
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
@@ -381,6 +396,9 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await expect(card).toContainText("Shown in the shop");
   await page.goto("/fruit/dried-papaya");
   await expect(page.getByText("Sweet test review")).toBeVisible();
+  const shown = page.getByAltText("Dried Papaya, photo by Asha");
+  await shown.scrollIntoViewIfNeeded();
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1000, 750]);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "What people say" })).toBeVisible();
   const { reviews } = await (await request.get("/api/admin/reviews", { headers })).json();
@@ -487,4 +505,164 @@ test("UI-39 the last control on a page is not hidden behind the order bar", asyn
     };
     await expect.poll(covered).toBeLessThanOrEqual(0); // once smooth scrolling ends
   }
+});
+
+test("UI-40 the order number can be copied, also where the browser does not allow it", async ({ page, context, request }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await add(page, "Banana").click();
+  await page.goto("/checkout");
+  await fillCheckout(page, "Copy Test", "9876500010");
+  await page.getByRole("button", { name: /Place order/ }).click();
+  const code = (await page.locator(".order-code strong").textContent())!;
+  const copy = page.getByRole("button", { name: "Copy order number" });
+  await copy.click();
+  await expect(page.getByRole("status")).toHaveText("Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+
+  // Clicking the number selects all of it, with nothing before or after.
+  await page.locator(".order-code strong").click();
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe(code);
+
+  const { order: o } = await (await order(request)).json();
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  const change = await page.getByRole("link", { name: "Change the address or phone number" }).getAttribute("href");
+  expect(new URL(change!).searchParams.get("text")).toContain(`please change my order ${o.code}`);
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await copy.click();
+  await expect(page.getByRole("status")).toHaveText("Selected. Now choose Copy.");
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe(o.code);
+});
+
+test("UI-41 a tracking page left open cannot cancel an order that is being packed", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  await page.getByRole("button", { name: "Cancel this order" }).click();
+  for (const [from, to] of [["pending", "paid"], ["paid", "processing"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await page.getByRole("button", { name: "Yes, cancel it" }).click();
+  await expect(page.getByRole("heading", { name: "Being packed" })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("can't be cancelled here");
+  await expect(page.getByRole("button", { name: "Cancel this order" })).toHaveCount(0);
+
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await page.goto(`/admin/orders/${o.code}`);
+  await expect(page.getByRole("button", { name: "Mark as shipped" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
+});
+
+test("UI-42 a cart where everything sold out shows no totals", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const stock = (active: boolean) => request.patch("/api/admin/variants/chikku-50g", { headers, data: { active } });
+  await add(page, "Chikku").click();
+  await stock(false);
+  try {
+    await page.goto("/cart");
+    await expect(page.getByText("Everything in your cart is out of stock.")).toBeVisible();
+    await expect(page.getByText("Subtotal")).toHaveCount(0);
+    await expect(page.locator("progress")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add Banana" })).toBeVisible();
+  } finally {
+    await stock(true);
+  }
+});
+
+test("UI-44 the owner turns a fruit off and on, and the shop follows", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Prices and stock" }).click();
+  const toggle = page.getByRole("switch", { name: "Dried Pineapple in stock" });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  try {
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toHaveText("Out of stock");
+    await expect(page.getByRole("status")).toHaveText("Dried Pineapple is out of stock. Customers cannot order it.");
+    await page.goto("/");
+    await expect(fruit(page, "Dried Pineapple")).toContainText("Out of stock");
+    await expect(add(page, "Pineapple")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Four Fruit Discovery Pack" })).toHaveCount(0);
+    await page.goto("/fruit/dried-pineapple");
+    await expect(page.getByText("Out of stock", { exact: true })).toBeVisible();
+  } finally {
+    await page.goto("/admin/packs");
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+  }
+  await page.goto("/");
+  await expect(add(page, "Pineapple")).toBeVisible();
+});
+
+test("UI-45 the owner adds an order photo, sends it on WhatsApp, and the customer sees it", async ({ page, request, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await page.goto(`/admin/orders/${o.code}`);
+  const message = async () => new URL((await page.getByRole("link", { name: "Message on WhatsApp" }).getAttribute("href"))!).searchParams.get("text");
+  expect(await message()).toBe(`Hello Test, this is Shree Products. Order ${o.code} has been sent by India Post.`); // the photo is optional
+
+  await page.getByLabel("Private note").fill("typed first");
+  await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByRole("status")).toHaveText("Photo saved. Message on WhatsApp now includes it.");
+  await expect(page.getByLabel("Private note")).toHaveValue("typed first");
+  const link = /Photo of your order: (http\S+\/photo\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
+  // A new order can have one too, and the owner can still type the UPI details at the end.
+  const { order: fresh } = await (await order(request)).json();
+  await page.goto(`/admin/orders/${fresh.code}`);
+  await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByRole("status")).toContainText("Photo saved.");
+  expect(await message()).toMatch(/for payment\.\n\nPhoto of your order: \S+$/);
+  await page.getByRole("button", { name: "Confirm order" }).click();
+  await expect(page.getByRole("status")).toContainText("Order confirmed.");
+  expect(await message()).toMatch(/\.\n\nPhoto of your order: \S+\n\nPlease pay by UPI to: $/);
+  await page.getByRole("button", { name: "Copy photo to paste in WhatsApp" }).click();
+  await expect(page.getByRole("status")).toContainText("Photo copied.");
+  expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain("image/png");
+
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Your order" })).toBeVisible();
+  const shown = page.getByAltText("Your order");
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1000);
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  await expect(shown).toBeVisible();
+});
+
+test("UI-46 a review photo has time to arrive over a slow connection", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"], ["shipped", "delivered"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await page.clock.install();
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  await page.getByLabel("5 stars").check();
+  await page.getByLabel("First name").fill("Slow");
+  await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByAltText("The photo you chose")).toBeVisible();
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route("**/api/reviews", async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Send review" }).click();
+  await expect(page.getByRole("button", { name: "Sending…" })).toBeVisible();
+  await page.clock.runFor(60_000);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  arrive();
+  await expect(page.locator(".review-form").getByRole("status")).toContainText("Thank you.");
 });

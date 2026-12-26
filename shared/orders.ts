@@ -29,6 +29,9 @@ export function isOrderStatus(value: unknown): value is OrderStatus {
   return typeof value === "string" && (ORDER_STATUSES as readonly string[]).includes(value);
 }
 
+/** The name, phone and address can be changed until the parcel is sent. */
+export const ADDRESS_OPEN: readonly OrderStatus[] = ["pending", "paid", "processing"];
+
 export const canMove = (from: OrderStatus, to: OrderStatus): boolean => NEXT_STATUSES[from].includes(to);
 
 /** The steps a customer sees on the tracking page, in order. */
@@ -38,13 +41,6 @@ export type TrackStep = (typeof TRACK_STEPS)[number];
 /** What the admin calls an order: a new order and one waiting for payment are different jobs. */
 export const statusName = (status: OrderStatus, confirmed: boolean): string => (status === "pending" && confirmed ? "Awaiting payment" : STATUS_LABEL[status]);
 
-export interface ShopText {
-  deliveryTime: string;
-  returnsPolicy: string;
-  grievanceName: string;
-  grievanceContact: string;
-}
-
 export interface Review {
   id: string;
   slug: string;
@@ -53,6 +49,7 @@ export interface Review {
   text: string;
   firstName: string;
   reply: string | null;
+  photo: boolean;
   at: string;
 }
 

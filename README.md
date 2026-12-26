@@ -52,15 +52,15 @@ From December 2026, before the current design (run `npm run test:all` for today'
 | GET | `/api/products` | Active and coming-soon products with packs, prices, stock status and the delivery rule |
 | POST | `/api/orders` | Saves an order. The server works out the price; prices from the browser are ignored. Bodies over 8 KB get 413 |
 | POST | `/api/orders/track`, `/api/orders/cancel` | Need the order number and the mobile number. Cancelling works until the owner confirms |
-| GET, POST | `/api/reviews` | Approved reviews; a new review for a delivered order |
+| GET, POST | `/api/reviews` | Approved reviews; a new review for a delivered order, with one optional photo |
 | POST | `/api/count` | Adds one to an anonymous daily total |
-| | `/api/admin/...` | Orders, prices, reviews, shop details, numbers. Need a sign-in |
+| | `/api/admin/...` | Orders, prices, reviews, numbers. Need a sign-in |
 
 ## Pages
 
 `worker/src/page.ts` sends every page with its own title, description, sharing card, product data and readable text, and the fruits
 and prices inside it. React then takes over. Unknown addresses answer 404. Facts such as the address and FSSAI number are in
-`shared/facts.ts`; delivery time, returns policy and the complaints contact are typed by the owner in the admin under Shop details.
+`shared/facts.ts`.
 
 Search engines may list pages only when the address is exactly `shree-products.com`. Any other address, such as the preview, answers `noindex`.
 
@@ -90,11 +90,15 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
   Cloudflare under Workers & Pages › shree-products-preview › Settings › Variables and Secrets. Without it the
   admin stays closed. Changing it signs everyone out.
 - Steps: placed, confirmed by the owner, paid, packed, sent, delivered. The customer can cancel or correct an order until it is confirmed.
+- To change a phone number or address, the customer asks on WhatsApp (link on the tracking page) and the owner edits it in the admin,
+  until the parcel is sent.
+- Prices and stock has a switch per fruit. Off shows "Out of stock" in the shop and refuses orders for it.
+- A review can have one photo. The browser makes it small, the server accepts only JPEG up to 300 KB and removes hidden data such as
+  the location, and it is stored in D1 (`review_photos`). It shows only after approval, and can be deleted on its own.
+- An order can have one photo at any step (`order_photos`). It shows on the tracking page and at `/photo/<random>`, which
+  the WhatsApp message links to. A new photo gets a new link. WhatsApp links cannot attach a picture, so the link shows as a preview.
 - "Remove customer details" on a finished order deletes the name, phone and address and keeps what was sold.
-- If an order email fails, the Orders page says so until the next one is sent.
-- New-order emails need two Worker secrets: `ALERT_EMAIL` (where to send them) and `RESEND_API_KEY` (from a free Resend
-  account opened with that same address). Add both as secrets, not plain variables: a deploy removes plain variables
-  that are not in `wrangler.jsonc`. The email has no customer details.
+- No email is sent for a new order. The owner looks at the Orders page, and customers are asked to send their order on WhatsApp.
 - For local use: `npx wrangler dev --var ADMIN_PASSWORD:any-long-local-password`.
 - Ordering, tracking and wrong passwords are rate limited per visitor.
 
@@ -108,7 +112,7 @@ needs a new font file under a new name, because browsers keep fonts for a year. 
 
 Not done yet, and only with the owner's approval.
 
-1. The owner fills in Shop details, reads the policy pages, and places one test order that arrives by email.
+1. The owner reads the policy pages and places one test order.
 2. Note the current settings of the live Cloudflare Pages project and keep that project.
 3. Create a separate production Worker and D1 database, apply the migrations, set the secrets.
 4. Move the `shree-products.com` custom domain from the Pages project to the production Worker.

@@ -1,10 +1,9 @@
 // The admin back office API. One owner password (a Worker secret), a session
 // cookie the page's scripts cannot read, and a log line for every change.
 
-import { canMove, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
+import { ADDRESS_OPEN, canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
-import { alertState } from "./alert";
-import { saveShopText, shopSettings } from "./catalogue";
+import { cleanPhoto, MAX_PHOTO_BODY, photoResponse } from "./photo";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
@@ -100,7 +99,6 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
   }
   const filter = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 
-  const alerts = await alertState(env);
   const [orders, total, counts] = await env.DB.batch([
     env.DB.prepare(
       `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.created_at AS createdAt, o.confirmed_at IS NOT NULL AS confirmed,
@@ -120,7 +118,6 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
     page,
     pages: Math.max(1, Math.ceil(matching / PAGE_SIZE)),
     matching,
-    alerts,
   });
 }
 
@@ -139,15 +136,16 @@ async function findOrder(env: Env, code: string): Promise<AdminOrder> {
 
 export async function getOrder(_request: Request, env: Env, code: string): Promise<Response> {
   const { id, ...order } = await findOrder(env, code);
-  const [lines, history] = await Promise.all([
+  const [lines, photo, history] = await Promise.all([
     orderLines(env, id),
+    env.DB.prepare("SELECT token FROM order_photos WHERE order_id = ?1").bind(id).first<{ token: string }>(),
     env.DB.prepare(
       'SELECT from_status AS "from", to_status AS "to", note, actor, at FROM order_status_history WHERE order_id = ?1 ORDER BY at DESC, rowid DESC',
     )
       .bind(id)
       .all(),
   ]);
-  return json({ ...order, lines, history: history.results });
+  return json({ ...order, lines, orderPhoto: photo?.token ?? null, history: history.results });
 }
 
 interface Details {
@@ -224,6 +222,26 @@ export async function editOrder(request: Request, env: Env, code: string): Promi
   return getOrder(request, env, code);
 }
 
+/** Changes who an order goes to, until the parcel has been sent. */
+export async function editCustomer(request: Request, env: Env, code: string): Promise<Response> {
+  const { customer: c, errors } = checkCustomer(await readJson(request));
+  if (Object.keys(errors).length > 0) return json({ error: "Please check the highlighted details.", fields: errors }, 422);
+  const order = await findOrder(env, code);
+  const open = `status IN (${ADDRESS_OPEN.map((s) => `'${s}'`).join(", ")}) AND details_removed_at IS NULL`;
+  const [updated] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE orders SET customer_name = ?2, phone = ?3, address_line1 = ?4, address_line2 = ?5, city = ?6, state = ?7, pincode = ?8, updated_at = ${NOW}
+       WHERE id = ?1 AND ${open}`,
+    ).bind(order.id, c.name, c.phone, c.addressLine1, c.addressLine2, c.city, c.state, c.pincode),
+    env.DB.prepare(
+      `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+       SELECT ?1, id, status, status, 'Name, phone or address changed', 'admin' FROM orders WHERE id = ?2 AND ${open}`,
+    ).bind(crypto.randomUUID(), order.id),
+  ]);
+  if (updated?.meta.changes !== 1) throw new HttpError(409, "The address can be changed only until the parcel is sent.");
+  return getOrder(request, env, code);
+}
+
 /** Accepts a new order. From here on the customer can no longer change or cancel it online. */
 export async function confirmOrder(request: Request, env: Env, code: string): Promise<Response> {
   const body = await readJson(request);
@@ -257,18 +275,57 @@ export async function removeDetails(request: Request, env: Env, code: string): P
        SELECT ?1, id, status, status, 'Customer details removed', 'admin' FROM orders WHERE id = ?2 AND details_removed_at IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM order_status_history WHERE order_id = ?2 AND note = 'Customer details removed')`,
     ).bind(crypto.randomUUID(), order.id),
+    env.DB.prepare(
+      "DELETE FROM review_photos WHERE review_id IN (SELECT r.id FROM reviews r JOIN orders o ON o.id = r.order_id WHERE o.id = ?1 AND o.details_removed_at IS NOT NULL)",
+    ).bind(order.id),
+    env.DB.prepare("DELETE FROM order_photos WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
     env.DB.prepare("UPDATE reviews SET first_name = 'Customer' WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
   ]);
   if (updated?.meta.changes !== 1) throw new HttpError(409, "Details can be removed once an order is delivered, cancelled or refunded.");
   return getOrder(request, env, code);
 }
 
+/** Adds, replaces or removes the photo of the order, at any step. A new photo gets a new link; the old one stops working. */
+export async function setOrderPhoto(request: Request, env: Env, code: string): Promise<Response> {
+  const { photo } = await readJson(request, MAX_PHOTO_BODY);
+  const order = await findOrder(env, code);
+  const clean = typeof photo === "string" ? cleanPhoto(photo) : null;
+  if (photo !== null && !clean) throw new HttpError(400, "That photo cannot be used. Please choose another.");
+  const note = (text: string) =>
+    env.DB.prepare(
+      `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+       SELECT ?1, id, status, status, ?2, 'admin' FROM orders WHERE id = ?3 AND changes() > 0`,
+    ).bind(crypto.randomUUID(), text, order.id);
+  const [changed] = await env.DB.batch(
+    clean
+      ? [
+          env.DB.prepare(
+            `INSERT INTO order_photos (order_id, token, jpeg)
+             SELECT id, ?2, ?3 FROM orders WHERE id = ?1 AND details_removed_at IS NULL
+             ON CONFLICT (order_id) DO UPDATE SET token = excluded.token, jpeg = excluded.jpeg, created_at = ${NOW}`,
+          ).bind(order.id, hex(crypto.getRandomValues(new Uint8Array(16))), clean),
+          note("Photo added"),
+        ]
+      : [env.DB.prepare("DELETE FROM order_photos WHERE order_id = ?1").bind(order.id), note("Photo removed")],
+  );
+  if (clean && changed?.meta.changes !== 1) throw new HttpError(409, "The customer details of this order were removed, so a photo cannot be added.");
+  return getOrder(request, env, code);
+}
+
 export async function listAllReviews(_request: Request, env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at, r.status, o.code
+    `SELECT r.id, p.slug, p.name AS product, r.rating, r.body AS text, r.first_name AS firstName, r.admin_reply AS reply, r.created_at AS at, r.status, o.code,
+            EXISTS (SELECT 1 FROM review_photos f WHERE f.review_id = r.id) AS photo
      FROM reviews r JOIN products p ON p.id = r.product_id JOIN orders o ON o.id = r.order_id ORDER BY r.status = 'pending' DESC, r.created_at DESC LIMIT 200`,
-  ).all();
-  return json({ reviews: results });
+  ).all<{ photo: number }>();
+  return json({ reviews: results.map((r) => ({ ...r, photo: r.photo === 1 })) });
+}
+
+/** The photo of any review, also before it is approved. */
+export async function reviewPhoto(_request: Request, env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT jpeg FROM review_photos WHERE review_id = ?1").bind(id).first<{ jpeg: string }>();
+  if (!row) throw new HttpError(404, "Not found.");
+  return photoResponse(row.jpeg, "private, no-store");
 }
 
 /** Approving shows a review; its words and stars can never be edited here. */
@@ -279,16 +336,8 @@ export async function moderateReview(request: Request, env: Env, id: string): Pr
     .bind(body.status ?? null, text(body.reply, 500) ?? null, id)
     .run();
   if (done.meta.changes !== 1) throw new HttpError(404, "No such review.");
+  if (body.removePhoto === true) await env.DB.prepare("DELETE FROM review_photos WHERE review_id = ?1").bind(id).run();
   return listAllReviews(request, env);
-}
-
-export async function getShopText(_request: Request, env: Env): Promise<Response> {
-  return json((await shopSettings(env.DB)).shop);
-}
-
-export async function editShopText(request: Request, env: Env): Promise<Response> {
-  await saveShopText(env, await readJson(request));
-  return getShopText(request, env);
 }
 
 /** Totals for the last 30 days: visits come from the counts, orders from the orders themselves. */
@@ -369,7 +418,7 @@ export async function editVariant(request: Request, env: Env, sku: string): Prom
   if (pricePaise !== undefined && (!Number.isInteger(pricePaise) || (pricePaise as number) < 100 || (pricePaise as number) > 1_000_000)) {
     throw new HttpError(400, "Enter a price between ₹1 and ₹10,000.");
   }
-  if (active !== undefined && typeof active !== "boolean") throw new HttpError(400, "Choose in stock or sold out.");
+  if (active !== undefined && typeof active !== "boolean") throw new HttpError(400, "Choose in stock or out of stock.");
   const old = await env.DB.prepare("SELECT id, price_paise, active FROM variants WHERE sku = ?1").bind(sku).first<{ id: string; price_paise: number; active: number }>();
   if (!old) throw new HttpError(404, "No such pack.");
 
@@ -377,7 +426,7 @@ export async function editVariant(request: Request, env: Env, sku: string): Prom
   if (pricePaise !== undefined && pricePaise !== old.price_paise) {
     changes.push(`Price ${formatRupees(old.price_paise)} → ${formatRupees(pricePaise as number)}`);
   }
-  if (active !== undefined && active !== (old.active === 1)) changes.push(active ? "In stock" : "Sold out");
+  if (active !== undefined && active !== (old.active === 1)) changes.push(active ? "In stock" : "Out of stock");
   if (changes.length > 0) {
     await env.DB.batch([
       env.DB.prepare("UPDATE variants SET price_paise = COALESCE(?1, price_paise), active = COALESCE(?2, active) WHERE id = ?3")

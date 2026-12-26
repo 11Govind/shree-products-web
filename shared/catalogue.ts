@@ -1,5 +1,4 @@
 // What the Worker sends about the fruits, and the sentences built from it.
-import type { ShopText } from "./orders";
 import { formatRupees, type DeliverySettings } from "./pricing";
 
 export interface Variant {
@@ -26,7 +25,6 @@ export interface Product {
 export interface Catalogue {
   products: Product[];
   delivery: DeliverySettings;
-  shop: ShopText;
 }
 
 export interface Pack {

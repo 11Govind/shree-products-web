@@ -6,7 +6,7 @@ import { MESSAGES, PHOTOS } from "../content";
 import { count } from "../count";
 import { DiscoveryPack, FruitPhoto, fruitColour, KannadaName, LoadState, Picture, Quantity, ReviewList, Steps, SugarNote, WhatsApp } from "../parts";
 import { useReviews } from "../reviews";
-import { Link, scrollToSection, usePageTitle } from "../router";
+import { Link, useOpenedSection, usePageTitle } from "../router";
 import { useShop } from "../shop";
 
 function Hero() {
@@ -52,7 +52,7 @@ function Fruits() {
       </div>
       <div className="tray">
         {packs.map(({ product, variant }) => (
-          <article key={variant.sku} className={`tile ${fruitColour(product.slug)}`} aria-label={product.name}>
+          <article key={variant.sku} className={`tile ${fruitColour(product.slug)}${variant.inStock ? "" : " tile-out"}`} aria-label={product.name}>
             <Link className="tile-photo" href={`/fruit/${product.slug}`} tabIndex={-1} aria-hidden="true">
               <FruitPhoto slug={product.slug} sizes="(min-width: 860px) 24vw, 46vw" decorative />
             </Link>
@@ -224,7 +224,7 @@ function Questions() {
           </p>
         </div>
         <div className="faq">
-          {questions(catalogue ? `${priceList(packs)}. ${deliveryRule(catalogue.delivery)}` : "", catalogue?.shop.deliveryTime ?? "").map(({ q, a }) => (
+          {questions(catalogue ? `${priceList(packs)}. ${deliveryRule(catalogue.delivery)}` : "").map(({ q, a }) => (
             <details key={q}>
               <summary>{q}</summary>
               <p>{a}</p>
@@ -241,7 +241,7 @@ export function Home() {
   usePageTitle(PAGES["/"]!.title);
   useEffect(() => count("home"), []);
   // Section links such as /#bulk land correctly once the fruits have loaded.
-  useEffect(scrollToSection, [catalogue]);
+  useOpenedSection(catalogue !== null);
   return (
     <main id="top">
       <Hero />

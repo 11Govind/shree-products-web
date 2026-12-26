@@ -13,16 +13,18 @@ export class ApiError extends Error {
 
 /** How long to wait on a weak connection before letting the customer try again. */
 const TIMEOUT_MS = 15_000;
+/** A photo is about 300 KB, which takes 20 seconds or more on a weak mobile connection. */
+export const PHOTO_TIMEOUT_MS = 90_000;
 
 /** Calls the API and turns every failure into a readable ApiError. */
-export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; fresh?: boolean } = {}): Promise<T> {
+export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; fresh?: boolean; timeout?: number } = {}): Promise<T> {
   const controller = new AbortController();
   const stop = () => controller.abort();
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     stop();
-  }, TIMEOUT_MS);
+  }, options.timeout ?? TIMEOUT_MS);
   options.signal?.addEventListener("abort", stop);
   if (options.signal?.aborted) stop();
 
@@ -76,6 +78,8 @@ export interface Tracking {
   city: string;
   pincode: string;
   trackingNumber: string | null;
+  /** The secret part of the address of the order photo. */
+  orderPhoto: string | null;
   closedAt: string | null;
   steps: Array<{ step: TrackStep; done: boolean; at: string | null }>;
   /** Fruits in a delivered order, for reviews. */
@@ -91,6 +95,8 @@ export interface NewReview {
   rating: number;
   text: string;
   firstName: string;
+  /** A small JPEG as base64. */
+  photo?: string;
 }
-export const sendReview = (body: NewReview): Promise<Tracking> => api("/api/reviews", { method: "POST", body });
+export const sendReview = (body: NewReview): Promise<Tracking> => api("/api/reviews", { method: "POST", body, timeout: body.photo ? PHOTO_TIMEOUT_MS : undefined });
 export const fetchReviews = (signal?: AbortSignal): Promise<{ reviews: Review[] }> => api("/api/reviews", { signal });

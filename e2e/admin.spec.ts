@@ -10,14 +10,6 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
 
-  await expect(page.getByText("Email alerts are off.")).toBeVisible(); // no key in tests
-  await page.route("**/api/admin/orders?*", async (route) => {
-    const body = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...body, alerts: "failed" } });
-  });
-  await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByRole("alert")).toContainText("The last order email could not be sent.");
-  await page.unroute("**/api/admin/orders?*");
   await page.getByLabel("Search orders").fill(o.code);
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("link", { name: o.code }).click();
@@ -26,6 +18,14 @@ test("ADM-10 the owner signs in and takes an order from new to delivered", async
   await expect(wa).toHaveAttribute("href", /wa\.me\/919876543210/);
 
   await page.getByLabel("Private note").fill("Typed before confirming");
+  await page.getByRole("button", { name: "Edit name, phone or address" }).click();
+  await page.getByLabel("PIN code").fill("12");
+  await page.getByRole("button", { name: "Save customer" }).click();
+  await expect(page.getByText("Enter a 6-digit PIN code.")).toBeVisible();
+  await page.getByLabel("PIN code").fill("577401");
+  await page.getByLabel("House, street").fill("8 Changed Street");
+  await page.getByRole("button", { name: "Save customer" }).click();
+  await expect(page.getByText("8 Changed Street")).toBeVisible();
   await page.getByRole("button", { name: "Confirm order" }).click();
   await expect(page.getByRole("status")).toContainText("Order confirmed.");
   await expect(page.getByText("Awaiting payment")).toBeVisible();

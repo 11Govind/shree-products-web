@@ -1,13 +1,15 @@
 // The back office: orders and packs, for the owner only. Every request is
 // checked by the Worker; hiding this page is not what protects the data.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
+import { ADDRESS_OPEN, NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type OrderLine, type OrderStatus } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
-import { api, ApiError } from "../api";
+import { api, ApiError, PHOTO_TIMEOUT_MS } from "../api";
 import { BrandMark } from "../BrandMark";
-import { OrderLines, Problem } from "../parts";
+import { OrderLines, PhotoPicker, Problem } from "../parts";
+import { copyPicture } from "../photo";
 import { Link, navigate, usePageTitle } from "../router";
-import { Numbers, ReviewsAdmin, ShopDetails } from "./More";
+import { EditCustomer } from "./EditCustomer";
+import { Numbers, ReviewsAdmin } from "./More";
 import "./admin.css";
 
 interface OrderSummary {
@@ -27,11 +29,11 @@ interface OrderList {
   page: number;
   pages: number;
   matching: number;
-  alerts: "off" | "failed" | "ok";
 }
-interface OrderDetail extends Omit<OrderSummary, "packs" | "confirmed"> {
+export interface OrderDetail extends Omit<OrderSummary, "packs" | "confirmed"> {
   confirmedAt: string | null;
   detailsRemovedAt: string | null;
+  orderPhoto: string | null;
   addressLine1: string;
   addressLine2: string;
   state: string;
@@ -68,7 +70,6 @@ const PAGES = [
   ["/admin", "Orders", Orders],
   ["/admin/packs", "Prices and stock", Packs],
   ["/admin/reviews", "Reviews", ReviewsAdmin],
-  ["/admin/shop", "Shop details", ShopDetails],
   ["/admin/numbers", "Numbers", Numbers],
 ] as const;
 
@@ -220,16 +221,6 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
           </a>
         </div>
       </div>
-      {list?.alerts === "off" && (
-        <p className="ad-notice">
-          <strong>Email alerts are off.</strong> Check this page for new orders until the ALERT_EMAIL and RESEND_API_KEY secrets are added in Cloudflare.
-        </p>
-      )}
-      {list?.alerts === "failed" && (
-        <p className="ad-notice" role="alert">
-          <strong>The last order email could not be sent.</strong> Check this page for new orders, and check the ALERT_EMAIL and RESEND_API_KEY secrets in Cloudflare.
-        </p>
-      )}
       <div className="ad-tabs" role="group" aria-label="Show orders by status">
         {tab("", "All", all)}
         {ORDER_STATUSES.map((s) => tab(s, s === "pending" ? "New and unpaid" : STATUS_LABEL[s], list?.counts[s] ?? 0))}
@@ -316,18 +307,22 @@ function customerMessage(o: OrderDetail): string {
   const hello = `Hello ${o.name.split(" ")[0]}, this is Shree Products.`;
   const total = formatRupees(o.totalPaise);
   const items = o.lines.map((l) => `${l.quantity} x ${l.name} (${l.packLabel})`).join(", ");
+  // WhatsApp turns the first link in a message into a preview with the picture.
+  const photo = o.orderPhoto ? `\n\nPhoto of your order: ${location.origin}/photo/${o.orderPhoto}` : "";
   switch (o.status) {
     case "pending":
       return o.confirmedAt
-        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}. Please pay by UPI to: `
-        : `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.`;
+        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}.${photo ? `${photo}\n\n` : " "}Please pay by UPI to: `
+        : `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.${photo}`;
     case "paid":
     case "processing":
-      return `${hello} We have received ${total} for order ${o.code}. We are packing it now.`;
+      return `${hello} We have received ${total} for order ${o.code}. We are packing it now.${photo}`;
     case "shipped":
-      return `${hello} Order ${o.code} has been sent by India Post.${o.trackingNumber ? ` Tracking number: ${o.trackingNumber}.` : ""}`;
+      return `${hello} Order ${o.code} has been sent by India Post.${o.trackingNumber ? ` Tracking number: ${o.trackingNumber}.` : ""}${photo}`;
+    case "delivered":
+      return `${hello} Order ${o.code} has been delivered. We hope you enjoy the fruit.${photo}`;
     default:
-      return `${hello} This is about order ${o.code}.`;
+      return `${hello} This is about order ${o.code}.${photo}`;
   }
 }
 
@@ -337,6 +332,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   const [problem, setProblem] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const show = useCallback((o: OrderDetail) => {
     setOrder(o);
@@ -375,6 +371,29 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   const removeDetails = () => {
     if (!window.confirm(`Remove the name, phone and address from ${order.code}? This cannot be undone.`)) return;
     void run(() => api(`/api/admin/orders/${code}/remove-details`, { method: "POST", body: {} }), "Customer details removed.");
+  };
+  const savePhoto = async (photo: string) => {
+    if (!photo && !window.confirm("Remove this photo? A link you have already sent will stop working.")) return;
+    setBusy(true);
+    setProblem("");
+    setSaved("");
+    try {
+      // Only the order is replaced: details typed above stay as they are.
+      setOrder(await api<OrderDetail>(`/api/admin/orders/${code}/photo`, { method: "PUT", body: { photo: photo.split(",")[1] ?? null }, timeout: PHOTO_TIMEOUT_MS }));
+      setSaved(photo ? "Photo saved. Message on WhatsApp now includes it." : "Photo removed. Its link no longer works.");
+    } catch (error) {
+      if (!signedOut(error)) setProblem(reason(error));
+    }
+    setBusy(false);
+  };
+  const copyPhoto = async () => {
+    setProblem("");
+    try {
+      await copyPicture(`/photo/${order.orderPhoto}.jpg`);
+      setSaved("Photo copied. Click in the WhatsApp chat and paste.");
+    } catch {
+      setProblem("This browser could not copy the photo. The link in the message still shows it.");
+    }
   };
   const isNew = order.status === "pending" && order.confirmedAt === null;
   const save = (event: FormEvent) => {
@@ -419,6 +438,17 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
             <h2>Customer</h2>
             {order.detailsRemovedAt ? (
               <p>Name, phone and address were removed on {when(order.detailsRemovedAt)}.</p>
+            ) : editing ? (
+              <EditCustomer
+                order={order}
+                signedOut={signedOut}
+                onDone={(o) => {
+                  setEditing(false);
+                  if (!o) return;
+                  setOrder(o); // details typed in Manage stay as they are
+                  setSaved("Customer changed.");
+                }}
+              />
             ) : (
               <>
                 <address>
@@ -442,6 +472,11 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
                 <a className="btn btn-small" href={waLink(`91${order.phone}`, customerMessage(order))} target="_blank" rel="noopener">
                   Message on WhatsApp
                 </a>
+                {ADDRESS_OPEN.includes(order.status) && (
+                  <button type="button" className="ad-btn ad-remove" disabled={busy} onClick={() => setEditing(true)}>
+                    Edit name, phone or address
+                  </button>
+                )}
                 {next.every((to) => to === "refunded" || isBack(to)) && (
                   <button type="button" className="ad-btn ad-remove" disabled={busy} onClick={removeDetails}>
                     Remove customer details
@@ -478,6 +513,22 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
               Save details
             </button>
           </form>
+          {!order.detailsRemovedAt && (
+            <div className="ad-photo">
+              <h3>Photo of the order (optional)</h3>
+              <PhotoPicker
+                photo={order.orderPhoto ? `/photo/${order.orderPhoto}.jpg` : ""}
+                hint="It goes into the WhatsApp message as a link, and shows on the customer's tracking page. Add it at any step; a new photo replaces the old one. Leave out the address label."
+                busy={busy}
+                onChange={(photo) => void savePhoto(photo)}
+              />
+              {order.orderPhoto && "ClipboardItem" in window && (
+                <button type="button" className="ad-btn" disabled={busy} onClick={() => void copyPhoto()}>
+                  Copy photo to paste in WhatsApp
+                </button>
+              )}
+            </div>
+          )}
           <div className="ad-actions">
             {isNew && (
               <button type="button" disabled={busy} className="btn btn-wide" onClick={() => void confirmOrder()}>
@@ -534,7 +585,7 @@ function Packs({ signedOut }: { signedOut: SignedOut }) {
       <div className="ad-head">
         <h1>Prices and stock</h1>
       </div>
-      <p className="muted">Changes show in the shop within about a minute. Orders already placed keep their price.</p>
+      <p className="muted">Turn a fruit off when you run out: the shop then shows it as out of stock. Changes show within about a minute. Orders already placed keep their price.</p>
       <ul className="ad-packs">
         {packs?.map((p) => (
           <li key={p.sku} className="ad-card">
@@ -563,15 +614,16 @@ function Packs({ signedOut }: { signedOut: SignedOut }) {
                 Save price
               </button>
             </form>
-            <label className="ad-switch">
-              <input
-                type="checkbox"
-                checked={p.active}
-                aria-label={`${p.name} in stock`}
-                onChange={(e) => void change(p, { active: e.target.checked }, `${p.name} is ${e.target.checked ? "in stock" : "sold out"}.`)}
-              />
-              In stock
-            </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={p.active}
+              aria-label={`${p.name} in stock`}
+              className="ad-switch"
+              onClick={() => void change(p, { active: !p.active }, `${p.name} is ${p.active ? "out of stock. Customers cannot order it" : "in stock again"}.`)}
+            >
+              <span aria-hidden="true">{p.active ? "In stock" : "Out of stock"}</span>
+            </button>
           </li>
         ))}
       </ul>

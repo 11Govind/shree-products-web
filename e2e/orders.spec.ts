@@ -72,8 +72,8 @@ test.describe("admin access", () => {
   for (const [method, path] of [
     ["GET", "session"], ["GET", "orders"], ["GET", "orders.csv"], ["GET", "orders/SP-0101-AAAA"], ["PATCH", "orders/SP-0101-AAAA"],
     ["POST", "orders/SP-0101-AAAA/status"], ["GET", "variants"], ["PATCH", "variants/banana-100g"],
-    ["POST", "orders/SP-0101-AAAA/confirm"], ["POST", "orders/SP-0101-AAAA/remove-details"], ["GET", "reviews"],
-    ["PATCH", "reviews/00000000-0000-0000-0000-000000000000"], ["GET", "shop"], ["PATCH", "shop"], ["GET", "numbers"],
+    ["POST", "orders/SP-0101-AAAA/confirm"], ["PATCH", "orders/SP-0101-AAAA/customer"], ["PUT", "orders/SP-0101-AAAA/photo"], ["POST", "orders/SP-0101-AAAA/remove-details"], ["GET", "reviews"],
+    ["PATCH", "reviews/00000000-0000-0000-0000-000000000000"], ["GET", "reviews/00000000-0000-0000-0000-000000000000/photo"], ["GET", "numbers"],
   ] as const) {
     test(`SEC-21 ${method} ${path} needs a sign-in`, async ({ request }) => {
       const data = method === "GET" ? undefined : {};
@@ -122,7 +122,7 @@ test.describe("admin access", () => {
     expect((await pack({ active: false })).status()).toBe(200);
     const soldOut = await order(request, { lines: [{ sku: "chikku-50g", quantity: 1 }], expectedTotalPaise: 18000 });
     expect(soldOut.status()).toBe(409);
-    expect((await soldOut.json()).error).toBe("Dried Chikku is sold out for now.");
+    expect((await soldOut.json()).error).toBe("Dried Chikku is out of stock.");
     expect((await pack({ active: true })).status()).toBe(200);
   });
 

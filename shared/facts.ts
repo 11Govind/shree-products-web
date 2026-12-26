@@ -49,13 +49,13 @@ export interface Question {
 }
 
 /** `cost` is the price list with the delivery rule; empty leaves that question out. */
-export function questions(cost: string, deliveryTime: string): Question[] {
+export function questions(cost: string): Question[] {
   return [
     { q: "Is anything added?", a: "Banana and chikku are only the fruit, with nothing added. Pineapple has added sugar and salt. Papaya has added sugar. We use no preservatives, no colour and no oil in any of them." },
     ...(cost ? [{ q: "What does it cost?", a: cost }] : []),
     { q: "How long does it keep?", a: "Six months from the date it was made. The manufacture and expiry dates are printed on every pack. Keep the pack closed, in a cool and dry place. Once it is opened, use it within 7 days." },
     { q: "How do I order and pay?", a: "Choose your packs, fill in your address and place the order. Nothing is paid on this site. We confirm on WhatsApp, and you pay by UPI." },
-    { q: "Where do you deliver?", a: `Anywhere in India, by India Post.${deliveryTime ? ` ${deliveryTime}` : ""}` },
+    { q: "Where do you deliver?", a: "Anywhere in India, by India Post." },
     { q: "How should I eat it?", a: "Straight from the pack. It is also good chopped into curd, muesli or kheer." },
     { q: "Can I cancel an order?", a: "Yes, until we confirm it. Open Track order, enter your order number and mobile number, and choose Cancel this order. After that, message us on WhatsApp." },
   ];

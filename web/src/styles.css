@@ -19,7 +19,6 @@
 html { accent-color: var(--leaf); -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
 html:has(.orderbar) { scroll-padding-bottom: 92px; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--text); font-size: 1.0625rem; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: clip; }
-::selection { background: var(--sun); color: var(--ink); }
 :focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; border-radius: 4px; }
 .bar :focus-visible, .discovery :focus-visible, .story :focus-visible, .footer :focus-visible, .orderbar :focus-visible { outline-color: var(--sun); }
 /* Headings and sections take focus only to say where the page starts. */
@@ -65,8 +64,8 @@ h2 + .lede { margin-top: 10px; }
 /* Header */
 .announce { padding: 7px var(--gutter) 5px; background: var(--sun); color: var(--leaf); font-size: .9375rem; font-weight: 600; line-height: 1.3; text-align: center; }
 .bar { position: sticky; top: 0; z-index: 10; background: var(--leaf); color: #fff; }
-.bar-inner { display: flex; align-items: center; gap: 10px; max-width: 1200px; min-height: 64px; margin-inline: auto; padding-inline: var(--gutter); }
-.brand { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; font-family: var(--display); font-size: 1.25rem; font-weight: 700; line-height: 1; text-decoration: none; }
+.bar-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1200px; min-height: 64px; margin-inline: auto; padding-inline: var(--gutter); }
+.brand { display: flex; flex: 1 1 0; align-items: center; gap: 10px; min-width: min-content; min-height: 44px; font-family: var(--display); font-size: 1.25rem; font-weight: 700; line-height: 1; text-decoration: none; }
 .brand-mark { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #fff; }
 .bar-links { display: none; gap: 26px; margin-right: 14px; font-weight: 500; }
 .bar-links a, .menu a { text-decoration-color: transparent; }
@@ -122,7 +121,10 @@ h2 + .lede { margin-top: 10px; }
 .qty-plus { background: linear-gradient(var(--leaf) 0 0) center / 16px 2.5px no-repeat, linear-gradient(var(--leaf) 0 0) center / 2.5px 16px no-repeat; }
 .qty-btn:disabled { opacity: .3; cursor: default; }
 .qty-max { margin-top: 8px; font-size: .9375rem; }
-.soldout { padding: 14px 0; font-weight: 700; }
+.soldout { display: grid; place-items: center; min-height: 52px; padding: 5px 16px 0; border: 2px dashed currentColor; border-radius: 999px; font-family: var(--display); font-size: 1.1875rem; font-weight: 700; line-height: 1.1; }
+.tile .soldout { margin-top: 12px; }
+.cart-qty .soldout { min-height: 40px; font-size: 1.0625rem; }
+.tile-out .tile-photo { opacity: .5; }
 
 /* Shaped like the label on the pouch: green, a yellow line, big round corners. */
 .discovery { display: grid; gap: 20px; margin-block: clamp(40px, 6vw, 72px); padding: 34px 24px 26px; border: 8px solid var(--leaf); border-radius: 40px; background: var(--leaf); box-shadow: inset 0 0 0 3px var(--sun); color: #fff; }
@@ -157,6 +159,12 @@ h2 + .lede { margin-top: 10px; }
 .reviews { display: grid; gap: 26px; padding: 0; list-style: none; }
 .stars { color: var(--leaf); font-size: 1.25rem; letter-spacing: 2px; line-height: 1.2; }
 .reviews blockquote { margin: 4px 0; font-size: 1.1875rem; white-space: pre-line; }
+.review-photo { display: block; width: 160px; margin: 8px 0; }
+.review-photo img { width: 160px; height: 160px; border-radius: 18px; background: var(--mist); object-fit: cover; }
+.add-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.add-photo img { width: 88px; height: 88px; border-radius: 14px; object-fit: cover; }
+.add-photo .btn { position: relative; }
+.add-photo .btn:focus-within { outline: 3px solid var(--leaf); outline-offset: 3px; }
 .review-reply { margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: var(--mist); }
 .reels-note { margin: 32px 0 14px; color: var(--ink-2); }
 .soon { background: var(--mist); }
@@ -214,12 +222,14 @@ h2 + .lede { margin-top: 10px; }
 /* Cart, checkout, thank you, tracking */
 .two { display: grid; gap: 32px; }
 .two > * { align-self: start; min-width: 0; }
+/* A very long name or address wraps instead of widening the page. */
+.page h1, .panel, .reviews { overflow-wrap: anywhere; }
 .panel { display: grid; gap: 16px; padding: 24px 20px; border-radius: 28px; background: var(--mist); }
 .panel h2 { font-size: 1.875rem; }
 .panel .text-link { justify-self: start; padding-block: 4px; }
 .summary-lines, .cart-lines, .suggest { padding: 0; list-style: none; }
 .summary-lines li, .totals div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1.5px solid var(--line); }
-.summary-lines .num, .totals dd { font-weight: 600; }
+.summary-lines .num, .totals dd { flex: none; font-weight: 600; }
 .summary-lines .strong { font-weight: 700; }
 .totals .totals-total { border: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
 .totals-total dd { font-weight: 800; }
@@ -259,9 +269,12 @@ h2 + .lede { margin-top: 10px; }
 .assure { padding-left: 1.2em; }
 .assure li { padding: 2px 0; }
 
-.order-code { margin-top: 18px; font-size: 1.1875rem; }
-.order-code strong { display: inline-block; margin-left: 4px; padding: 6px 16px 3px; border-radius: 999px; background: var(--sun); font-family: var(--display); font-size: 1.375rem; line-height: 1.2; white-space: nowrap; }
-.order-code + .muted { margin: 8px 0 18px; }
+.order-number { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 18px; font-size: 1.1875rem; }
+.order-number + .muted { margin: 10px 0 18px; }
+.order-code { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 1.0625rem; }
+/* One tap or click selects the whole number, and the highlight stays inside the shape. */
+.order-code strong { display: grid; align-items: center; min-height: 44px; padding: 4px 18px 0; overflow: hidden; border-radius: 999px; background: var(--sun); font-family: var(--display); font-size: 1.375rem; line-height: 1; white-space: nowrap; user-select: all; }
+.order-code strong::selection { background: var(--leaf); color: #fff; }
 .confirm { margin-top: 44px; }
 .next { display: grid; gap: 10px; padding-left: 1.3em; }
 .track { padding: 0; list-style: none; }
@@ -271,6 +284,8 @@ h2 + .lede { margin-top: 10px; }
 .track .done { color: var(--ink); }
 .track .done::before { border-color: var(--leaf); background: var(--leaf); }
 .lost { margin-top: 28px; }
+.order-photo { width: 100%; max-width: 520px; margin-bottom: 20px; border-radius: 22px; background: var(--mist); }
+.panel .order-photo { margin-bottom: 0; }
 .cancel, .review-form { display: grid; gap: 12px; justify-items: start; }
 .review-form { justify-items: stretch; padding-top: 16px; border-top: 1.5px solid var(--line); }
 .review-form .btn { justify-self: start; }
@@ -289,7 +304,6 @@ h2 + .lede { margin-top: 10px; }
 .info h2 { margin: 36px 0 10px; font-size: 1.75rem; }
 .info p + p, .info ul + p, .info address + p { margin-top: 12px; }
 .info > ul, .info > ol:not(.steps) { display: grid; gap: 6px; margin-top: 10px; padding-left: 1.3em; }
-.info .typed { white-space: pre-line; }
 .info .tagline { margin: 32px 0 18px; font-family: var(--display); font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
 
 .orderbar { position: sticky; bottom: 0; z-index: 9; background: var(--leaf); color: #fff; border-top: 3px solid var(--sun); }
@@ -312,6 +326,25 @@ h2 + .lede { margin-top: 10px; }
 .boot h1 { max-width: 12ch; margin-bottom: 16px; font-size: clamp(3rem, 14vw, 4.5rem); }
 
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* On a phone: one fruit per row, the photo on the left and everything else beside it. */
+@media (width < 560px) {
+  .tray { grid-template-columns: 1fr; }
+  .tile { display: grid; grid-template-columns: minmax(0, 45%) minmax(min-content, 1fr); align-content: center; column-gap: 16px; padding: 18px var(--gutter) 18px 14px; }
+  .tile-photo { grid-row: 1 / span 5; align-self: center; margin: 0; }
+  .tile > :not(.tile-photo) { grid-column: 2; }
+  .tile h3 { font-size: 1.5rem; }
+  .tile-price { margin-top: 0; padding-top: 6px; }
+}
+/* The smallest phones. */
+@media (width < 380px) {
+  :root { --gutter: 14px; }
+  .brand { gap: 7px; font-size: 1.0625rem; }
+  .brand-mark { width: 36px; height: 36px; }
+  .bar .btn { padding-inline: 14px; }
+  .tile { grid-template-columns: minmax(0, 40%) minmax(min-content, 1fr); column-gap: 10px; }
+  .tile h3 { font-size: 1.3125rem; }
+  .qty-btn { width: 44px; }
+}
 @media (width >= 560px) { .field-pair, .bulk-form { grid-template-columns: 1fr 1fr; } .bulk-form .btn { grid-column: 1 / -1; justify-self: start; } }
 @media (width >= 700px) {
   .points { grid-template-columns: repeat(3, 1fr); gap: 32px; padding-block: 38px; }
@@ -354,3 +387,6 @@ h2 + .lede { margin-top: 10px; }
   .footer-copy { grid-column: 1 / -1; }
 }
 .page > .discovery:last-child { margin-bottom: 0; }
+
+/* High-contrast mode replaces our colours: keep the parts drawn with colour alone visible. */
+@media (forced-colors: active) { .qty, .sugar::before, .track li::before, .meter progress, .rate label::before { forced-color-adjust: none; } .qty { color: var(--ink); } .sugar::before, .track li::before { border-color: CanvasText; } .sugar-none::before, .track .done::before { background: CanvasText; } }
