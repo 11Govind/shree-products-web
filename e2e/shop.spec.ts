@@ -834,6 +834,17 @@ test("UI-50 saving one price keeps the others the owner has typed", async ({ pag
   await pineapple!.fill("160");
   await save("Dried Pineapple").click();
   await expect(page.getByRole("status")).toHaveText("Dried Pineapple now costs ₹160.");
+  // 160 typed as 1600 is asked about, and nothing is saved on "Cancel".
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await pineapple!.fill("1600");
+  await save("Dried Pineapple").click();
+  expect(asked).toBe("Change Dried Pineapple from ₹160 to ₹1,600?");
+  await page.reload();
+  await expect(pineapple!).toHaveValue("160");
 });
 
 test("UI-53 title, description and link preview follow the visitor from page to page", async ({ page }) => {
