@@ -4,7 +4,8 @@ import { greetingName, whatsappOrderText } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { loadLastOrder, type LastOrder } from "../orderStorage";
 import { CopyText, OrderLines, WhatsApp } from "../parts";
-import { Link, usePageTitle } from "../router";
+import { Link } from "../router";
+import { usePageTitle } from "../head";
 import { TrackPage } from "./Track";
 
 export function ConfirmationPage({ code }: { code: string }) {

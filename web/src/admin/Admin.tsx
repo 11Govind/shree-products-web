@@ -8,7 +8,8 @@ import { api, ApiError, PHOTO_TIMEOUT_MS } from "../api";
 import { BrandMark } from "../BrandMark";
 import { OrderLines, PhotoPicker, Problem } from "../parts";
 import { copyPicture } from "../photo";
-import { Link, navigate, usePageTitle } from "../router";
+import { Link, navigate } from "../router";
+import { usePageTitle } from "../head";
 import { EditCustomer } from "./EditCustomer";
 import { Numbers, ReviewsAdmin } from "./More";
 import "./admin.css";
@@ -101,6 +102,7 @@ export default function Admin({ path }: { path: string }) {
   if (session === "out") return <Login setup={setup} onDone={() => setSession("in")} />;
 
   const leave = () => {
+    view = FIRST_VIEW;
     void api("/api/admin/logout", { method: "POST", body: {} }).finally(() => setSession("out"));
   };
   return (
@@ -118,10 +120,10 @@ export default function Admin({ path }: { path: string }) {
               {label}
             </Link>
           ))}
-          <button type="button" onClick={leave}>
-            Sign out
-          </button>
         </nav>
+        <button type="button" className="ad-out" onClick={leave}>
+          Sign out
+        </button>
       </header>
       <main className="ad-page">
         {order ? <Detail key={order[1]} code={order[1]!} signedOut={signedOut} /> : <Page signedOut={signedOut} />}
@@ -163,28 +165,38 @@ function Login({ setup, onDone }: { setup: string; onDone: () => void }) {
   );
 }
 
+/** What the list showed last, so that going back from an order returns to the same place. */
+const FIRST_VIEW = { status: "" as OrderStatus | "", search: "", page: 1 };
+let view = FIRST_VIEW;
+
 function Orders({ signedOut }: { signedOut: SignedOut }) {
-  const [status, setStatus] = useState<OrderStatus | "">("");
-  const [typed, setTyped] = useState("");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState(view.status);
+  const [typed, setTyped] = useState(view.search);
+  const [search, setSearch] = useState(view.search);
+  const [page, setPage] = useState(view.page);
   const [refresh, setRefresh] = useState(0);
   const [list, setList] = useState<OrderList | null>(null);
   const [problem, setProblem] = useState("");
 
   useEffect(() => {
+    if (typed === search) return;
     const timer = setTimeout(() => {
       setSearch(typed);
       setPage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [typed]);
+  }, [typed, search]);
+  useEffect(() => {
+    view = { status, search, page };
+  }, [status, search, page]);
 
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams({ page: String(page), ...(status && { status }), ...(search && { q: search }) });
     api<OrderList>(`/api/admin/orders?${query}`, { signal: controller.signal }).then(
       (data) => {
+        // Orders may have moved on since: never stay on a page that no longer exists.
+        if (page > data.pages) return setPage(data.pages);
         setList(data);
         setProblem("");
       },
@@ -261,8 +273,9 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
                   {o.name}
                   <span className="muted">{o.city}</span>
                 </td>
-                <td className="num" data-label="Packs">
+                <td className="num">
                   {o.packs}
+                  <span className="ad-unit">{o.packs === 1 ? " pack" : " packs"}</span>
                 </td>
                 <td className="num">{formatRupees(o.totalPaise)}</td>
                 <td className="num muted">{when(o.createdAt)}</td>
@@ -277,7 +290,7 @@ function Orders({ signedOut }: { signedOut: SignedOut }) {
             Newer
           </button>
           <span className="num">
-            Page {list.page} of {list.pages}
+            {`Page ${list.page} of ${list.pages}, ${list.matching} orders`}
           </span>
           <button type="button" className="ad-btn" disabled={page >= list.pages} onClick={() => setPage(page + 1)}>
             Older
@@ -299,7 +312,7 @@ const ACTION: Record<OrderStatus, string> = {
   shipped: "Mark as shipped",
   delivered: "Mark as delivered",
   cancelled: "Cancel order",
-  refunded: "Mark as refunded",
+  refunded: "Record a refund",
 };
 const RANK: Partial<Record<OrderStatus, number>> = { pending: 0, paid: 1, processing: 2, shipped: 3, delivered: 4 };
 
@@ -361,7 +374,8 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   if (!order) return problem ? <Problem>{problem}</Problem> : <p>Loading…</p>;
 
   const move = (to: OrderStatus) => {
-    if ((to === "cancelled" || to === "refunded") && !window.confirm(`${ACTION[to]}: ${order.code}?`)) return;
+    if (to === "cancelled" && !window.confirm(`${ACTION[to]}: ${order.code}?`)) return;
+    if (to === "refunded" && !window.confirm(`Have you sent ${formatRupees(order.totalPaise)} back to the customer? This only records it, and cannot be undone.`)) return;
     void run(
       () => api(`/api/admin/orders/${code}/status`, { method: "POST", body: { from: order.status, to, totalPaise: order.totalPaise, ...form } }),
       `Order is now ${statusName(to, order.confirmedAt !== null).toLowerCase()}.`,
@@ -402,6 +416,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
     void run(() => api(`/api/admin/orders/${code}`, { method: "PATCH", body: form }), "Details saved.");
   };
   const next = order.detailsRemovedAt ? [] : NEXT_STATUSES[order.status];
+  const canRefund = next.includes("refunded");
   const isBack = (to: OrderStatus) => (RANK[to] ?? 9) < (RANK[order.status] ?? 9);
   const input = (name: "paymentReference" | "trackingNumber", label: string, max: number) => (
     <div className="field">
@@ -413,7 +428,7 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   return (
     <>
       <p className="crumb">
-        <Link href="/admin">All orders</Link>
+        <Link href="/admin">Back to orders</Link>
       </p>
       <div className="ad-head">
         <h1 className="num">{order.code}</h1>
@@ -536,8 +551,9 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
                 Confirm order
               </button>
             )}
-            {next.map((to, i) => (
-              <button key={to} type="button" disabled={busy} className={i === 0 && !isNew ? "btn btn-wide" : "ad-btn"} onClick={() => move(to)}>
+            {order.status === "delivered" && <p className="ad-done">Delivered. This order is complete.</p>}
+            {next.filter((to) => to !== "refunded").map((to, i) => (
+              <button key={to} type="button" disabled={busy} className={i === 0 && !isNew && !isBack(to) ? "btn btn-wide" : "ad-btn"} onClick={() => move(to)}>
                 {isBack(to) ? `Undo: back to ${statusName(to, order.confirmedAt !== null).toLowerCase()}` : ACTION[to]}
               </button>
             ))}
@@ -547,6 +563,14 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
             {saved}
           </p>
           <Problem>{problem}</Problem>
+          {canRefund && (
+            <div className="ad-refund">
+              <p className="muted">Money sent back to the customer? Send it by UPI yourself, then record it here.</p>
+              <button type="button" className="ad-btn" disabled={busy} onClick={() => move("refunded")}>
+                {ACTION.refunded}
+              </button>
+            </div>
+          )}
         </section>
       </div>
     </>

@@ -36,6 +36,26 @@ export function loadCart(): Cart {
   }
 }
 
+const TOGETHER = "shree.together.v1";
+
+/** The packs the discovery pack put in the cart, so that undoing it after a refresh takes out only those. */
+export function loadTogether(): string[] {
+  try {
+    const kept: unknown = JSON.parse(window.sessionStorage.getItem(TOGETHER) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((sku): sku is string => typeof sku === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveTogether(skus: string[]): void {
+  try {
+    window.sessionStorage.setItem(TOGETHER, JSON.stringify(skus));
+  } catch {
+    // Storage unavailable: it still works until the page is closed.
+  }
+}
+
 /** Runs when another tab changes the cart. Returns a function that stops it. */
 export function onCartChange(changed: (cart: Cart) => void): () => void {
   const listen = (event: StorageEvent) => {

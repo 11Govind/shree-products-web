@@ -6,7 +6,8 @@ import { PHOTOS } from "../content";
 import { count } from "../count";
 import { DiscoveryPack, fruitColour, KannadaName, LoadState, Picture, Quantity, ReviewList, SugarNote, Thumb, WhatsApp } from "../parts";
 import { useReviews } from "../reviews";
-import { Link, usePageTitle } from "../router";
+import { Link, movedInside } from "../router";
+import { usePageTitle } from "../head";
 import { packCount, useShop } from "../shop";
 import { NotFound } from "./NotFound";
 
@@ -33,7 +34,7 @@ function Gallery({ slug }: { slug: string }) {
           setZoomed(true);
         }}
       >
-        <Picture photo={photo} sizes="(min-width: 860px) 520px, 90vw" eager />
+        <Picture key={photo.file} photo={photo} sizes="(min-width: 860px) 520px, 90vw" eager behind={movedInside || shown > 0} />
         <span className="gallery-zoom">Look closer</span>
       </button>
       {photos.length > 1 && (
@@ -87,7 +88,7 @@ export function ProductPage({ slug }: { slug: string }) {
   const { catalogue, packs } = useShop();
   const reviews = useReviews().filter((r) => r.slug === slug);
   const pack = packs.find((p) => p.product.slug === slug);
-  usePageTitle(pack ? `${pack.product.name}, ${pack.variant.packLabel} | ${BRAND}` : catalogue ? `Page not found | ${BRAND}` : BRAND);
+  usePageTitle(pack ? `${pack.product.name}, ${pack.variant.packLabel} | ${BRAND}` : catalogue ? `Page not found | ${BRAND}` : BRAND, catalogue);
   useEffect(() => {
     if (pack) count("fruit");
   }, [pack]);

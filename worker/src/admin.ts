@@ -105,7 +105,7 @@ export async function listOrders(request: Request, env: Env): Promise<Response> 
     env.DB.prepare(
       `SELECT o.code, o.status, o.customer_name AS name, o.phone, o.city, o.total_paise AS totalPaise, o.created_at AS createdAt, o.confirmed_at IS NOT NULL AS confirmed,
               (SELECT SUM(quantity) FROM order_items WHERE order_id = o.id) AS packs
-       FROM orders o ${filter} ORDER BY o.created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
+       FROM orders o ${filter} ORDER BY o.created_at DESC, o.rowid DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
     ).bind(...binds),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM orders o ${filter}`).bind(...binds),
     env.DB.prepare("SELECT status, COUNT(*) AS n FROM orders GROUP BY status"),

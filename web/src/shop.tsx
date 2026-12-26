@@ -4,7 +4,7 @@ import { MAX_QUANTITY_PER_LINE, quote, type PricedLine, type Quote } from "../..
 import { packsOf, type Catalogue, type Pack, type Product } from "../../shared/catalogue";
 import { ApiError, fetchCatalogue } from "./api";
 import { count } from "./count";
-import { loadCart, onCartChange, saveCart, type Cart } from "./cartStorage";
+import { loadCart, loadTogether, onCartChange, saveCart, saveTogether, type Cart } from "./cartStorage";
 
 interface Shop {
   catalogue: Catalogue | null;
@@ -16,9 +16,12 @@ interface Shop {
   cart: Cart;
   quote: Quote | null;
   setQuantity: (sku: string, quantity: number) => void;
+  /** Adds one pack of every fruit that is in stock and not in the cart yet. */
   addOneOfEach: () => void;
-  /** Takes back what addOneOfEach put in; packs chosen before it stay. */
-  cancelOneOfEach: () => void;
+  /** The packs addOneOfEach put in that are still there. */
+  together: string[];
+  /** Takes those out again; packs the customer chose stay. */
+  undoOneOfEach: () => void;
   emptyCart: () => void;
   reload: () => Promise<void>;
 }
@@ -99,40 +102,35 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     return quote(lines, cheapest, catalogue.delivery);
   }, [catalogue, packs, cart]);
 
+  const [added, setAdded] = useState<string[]>(loadTogether);
+  useEffect(() => saveTogether(added), [added]);
+  const together = useMemo(() => added.filter((sku) => (cart[sku] ?? 0) > 0), [added, cart]);
+
   const setQuantity = useCallback((sku: string, quantity: number) => {
     if (quantity > 0) count("add");
+    // A pack taken out by hand and chosen again is the customer's own choice.
+    else setAdded((skus) => skus.filter((x) => x !== sku));
     setCart((c) => ({ ...c, [sku]: Math.max(0, Math.min(MAX_QUANTITY_PER_LINE, quantity)) }));
   }, []);
-  // The packs the last "one of each" added. Unknown after a refresh, when
-  // cancelling takes one pack of every fruit out instead.
-  const addedTogether = useRef<string[] | null>(null);
   const addOneOfEach = useCallback(() => {
     count("add");
-    addedTogether.current = packs.filter((p) => p.variant.inStock && !(cart[p.variant.sku] ?? 0)).map((p) => p.variant.sku);
-    setCart((c) => {
-      const next = { ...c };
-      for (const { variant } of packs) if (variant.inStock) next[variant.sku] = Math.max(1, next[variant.sku] ?? 0);
-      return next;
-    });
-  }, [packs, cart]);
-  const cancelOneOfEach = useCallback(() => {
-    const skus = addedTogether.current ?? packs.map((p) => p.variant.sku);
-    addedTogether.current = null;
-    setCart((c) => {
-      const next = { ...c };
-      for (const sku of skus) next[sku] = Math.max(0, (next[sku] ?? 0) - 1);
-      return next;
-    });
-  }, [packs]);
+    const skus = packs.filter((p) => p.variant.inStock && !(cart[p.variant.sku] ?? 0)).map((p) => p.variant.sku);
+    setAdded([...together, ...skus]);
+    setCart((c) => ({ ...c, ...Object.fromEntries(skus.map((sku) => [sku, Math.max(1, c[sku] ?? 0)])) }));
+  }, [packs, cart, together]);
+  const undoOneOfEach = useCallback(() => {
+    setAdded([]);
+    setCart((c) => ({ ...c, ...Object.fromEntries(together.map((sku) => [sku, Math.max(0, (c[sku] ?? 0) - 1)])) }));
+  }, [together]);
   const emptyCart = useCallback(() => {
-    addedTogether.current = null;
+    setAdded([]);
     setCart({});
   }, []);
   const reload = useCallback(() => load(undefined, true), [load]);
 
   const value = useMemo(
-    () => ({ catalogue, error, packs, comingSoon, soldOut, cart, quote: priced, setQuantity, addOneOfEach, cancelOneOfEach, emptyCart, reload }),
-    [catalogue, error, packs, comingSoon, soldOut, cart, priced, setQuantity, addOneOfEach, cancelOneOfEach, emptyCart, reload],
+    () => ({ catalogue, error, packs, comingSoon, soldOut, cart, quote: priced, setQuantity, addOneOfEach, together, undoOneOfEach, emptyCart, reload }),
+    [catalogue, error, packs, comingSoon, soldOut, cart, priced, setQuantity, addOneOfEach, together, undoOneOfEach, emptyCart, reload],
   );
   return <ShopContext value={value}>{children}</ShopContext>;
 }

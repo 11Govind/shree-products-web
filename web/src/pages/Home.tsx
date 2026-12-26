@@ -6,7 +6,8 @@ import { MESSAGES, PHOTOS } from "../content";
 import { count } from "../count";
 import { DiscoveryPack, FruitPhoto, fruitColour, KannadaName, LoadState, Picture, Quantity, ReviewList, Steps, SugarNote, WhatsApp } from "../parts";
 import { useReviews } from "../reviews";
-import { Link, useOpenedSection, usePageTitle } from "../router";
+import { Link, useOpenedSection } from "../router";
+import { usePageTitle } from "../head";
 import { useShop } from "../shop";
 
 function Hero() {
@@ -242,7 +243,7 @@ function Questions() {
 
 export function Home() {
   const { catalogue } = useShop();
-  usePageTitle(PAGES["/"]!.title);
+  usePageTitle(PAGES["/"]!.title, catalogue);
   useEffect(() => count("home"), []);
   // Section links such as /#bulk land correctly once the fruits have loaded.
   useOpenedSection(catalogue !== null);

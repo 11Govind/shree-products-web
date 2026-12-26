@@ -1,6 +1,7 @@
-.ad-bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 24px; padding: 6px 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
-.ad-bar nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
-.ad-bar nav a, .ad-bar nav button { min-height: 44px; display: inline-flex; align-items: center; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: .9375rem; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ad-bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 0 24px; padding: 6px 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.ad-bar .brand { flex: none; }
+.ad-bar nav { display: flex; flex: 1; justify-content: flex-end; gap: 0 20px; }
+.ad-bar nav a, .ad-out { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: .9375rem; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .ad-bar nav [aria-current] { color: var(--ink); box-shadow: inset 0 -3px var(--leaf); }
 .ad-page { max-width: 1160px; margin-inline: auto; padding: 20px 20px 64px; font-size: 1rem; }
 .ad-page h1, .ad-login h1 { font-size: 1.75rem; font-weight: 800; line-height: 1.1; }
@@ -10,7 +11,7 @@
 .ad-btn { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--field); border-radius: 8px; background: #fff; color: var(--ink); font-size: .9375rem; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .ad-btn:hover:not(:disabled) { border-color: var(--ink); }
 .ad-btn:disabled { opacity: .45; cursor: default; }
-.ad-tabs { display: flex; gap: 8px; margin-bottom: 14px; padding-bottom: 4px; overflow-x: auto; }
+.ad-tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; scrollbar-width: none; }
 .ad-tabs button { flex: none; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 22px; background: #fff; font-size: .9375rem; font-weight: 600; cursor: pointer; }
 .ad-tabs button span { color: var(--ink-2); font-weight: 500; }
 .ad-tabs [aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
@@ -22,6 +23,7 @@
 .ad-table th { padding: 8px 12px 8px 0; border-bottom: 1.5px solid var(--ink); font-size: .875rem; font-weight: 600; text-align: left; }
 .ad-table td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .ad-table td .muted { display: block; }
+.ad-unit { display: none; }
 .ad-table tbody tr { cursor: pointer; }
 .ad-table tbody tr:hover { background: #f7f9f7; }
 .ad-table a { color: inherit; font-weight: 700; white-space: nowrap; }
@@ -40,9 +42,12 @@
 .ad-card, .ad-table td:nth-child(3) { overflow-wrap: anywhere; }
 .ad-card address { margin-bottom: 14px; font-style: normal; }
 .ad-card address a { display: inline-block; padding-block: 6px; color: inherit; font-weight: 600; }
-.ad-card .btn { margin-top: 4px; }
+.ad-card .btn { margin: 4px 10px 0 0; }
+.ad-actions .btn { margin-right: 0; }
 .ad-manage .field input, .ad-manage .field textarea { min-height: 46px; }
 .ad-actions { display: grid; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ad-done { font-weight: 600; }
+.ad-refund { display: grid; gap: 8px; justify-items: start; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .ad-saved { min-height: 1.5em; margin-top: 10px; color: var(--leaf); font-weight: 600; }
 .ad-history { display: grid; gap: 10px; padding: 0; list-style: none; }
 .ad-history li { display: grid; }
@@ -58,13 +63,15 @@
   .ad-manage { position: sticky; top: 76px; }
 }
 @media (width < 700px) {
-  .ad-bar { position: static; }
+  /* Name and Sign out above, the four pages below on one line. */
+  .ad-bar { position: static; flex-wrap: wrap; justify-content: space-between; padding-bottom: 0; }
+  .ad-bar nav { order: 1; flex: 1 0 100%; justify-content: space-between; gap: 0 10px; overflow-x: auto; scrollbar-width: none; }
   .ad-table thead { display: none; }
   .ad-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
   .ad-table td { padding: 0; border: 0; }
   .ad-table td:nth-child(odd):not(:first-child) { grid-column: 1; }
   .ad-table td:nth-child(even) { grid-column: 2; text-align: right; }
-  .ad-table td[data-label]::after { content: " packs"; }
+  .ad-table .ad-unit { display: inline; }
 }
 .ad-changes { margin-top: 28px; }
 .ad-remove { margin: 10px 8px 0 0; }

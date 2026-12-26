@@ -1,6 +1,6 @@
 // Confirming, cancelling, reviews, removing details, shop texts and counts.
 import { readFileSync } from "node:fs";
-import { customer, expect, order, signIn, test } from "./helpers";
+import { ADMIN_PASSWORD, customer, expect, order, signIn, test } from "./helpers";
 
 const track = { phone: customer.phone };
 
@@ -265,4 +265,52 @@ test("ADM-25 the owner finds an order by a phone or order number copied from Wha
   const csv = await (await request.get("/api/admin/orders.csv", { headers })).text();
   const inIndia = new Date(Date.parse(o.createdAt) + 330 * 60_000).toISOString().slice(0, 16).replace("T", " ");
   expect(csv).toContain(`"${o.code}","${inIndia}"`);
+});
+
+test("ADM-26 a refund is never the next step: it is apart, asks first and needs a clear yes", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"], ["shipped", "delivered"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.goto(`/admin/orders/${o.code}`);
+  await expect(page.getByText("Delivered. This order is complete.")).toBeVisible();
+  await expect(page.locator(".ad-actions .btn")).toHaveCount(0); // no big button after the last step
+  const refund = page.getByRole("button", { name: "Record a refund" });
+  page.once("dialog", (d) => void d.dismiss());
+  await refund.click();
+  await expect(page.locator(".badge")).toHaveText("Delivered");
+  page.once("dialog", (d) => {
+    expect(d.message()).toContain("Have you sent ₹480 back to the customer?");
+    void d.accept();
+  });
+  await refund.click();
+  await expect(page.locator(".badge")).toHaveText("Refunded");
+});
+
+test("ADM-27 going back from an order returns to the same search and page of the list", async ({ page, request }) => {
+  const headers = await signIn(request);
+  for (let i = 0; i < 27; i++) expect((await order(request, { customer: { ...customer, name: "Pager Test" } })).ok()).toBe(true);
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Search orders").fill("pager test");
+  const pager = page.locator(".ad-pager");
+  await expect(pager).toContainText("Page 1 of 2, 27 orders");
+  await expect(page.locator(".ad-table tbody tr")).toHaveCount(25);
+  await page.getByRole("button", { name: "Older" }).click();
+  await expect(pager).toContainText("Page 2 of 2, 27 orders");
+  const rows = page.locator(".ad-table tbody tr a");
+  await expect(rows).toHaveCount(2);
+  const codes = await rows.allTextContents();
+  await rows.first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(codes[0]!);
+  await page.goBack();
+  await expect(page.getByLabel("Search orders")).toHaveValue("pager test");
+  await expect(pager).toContainText("Page 2 of 2");
+  // Orders that leave the list never leave the owner on an empty page.
+  for (const code of codes) await request.post(`/api/admin/orders/${code}/status`, { headers, data: { from: "pending", to: "cancelled" } });
+  await page.getByRole("button", { name: /^New and unpaid/ }).click();
+  await expect(rows).toHaveCount(25);
 });

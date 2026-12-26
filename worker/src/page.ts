@@ -2,109 +2,40 @@
 // product data, plus readable content for when scripts are slow or blocked.
 // The React app then takes over the same page.
 
-import { ADDRESS, BRAND, FSSAI, HERO_SIZES, INSTAGRAM, INTRO, MAKER, PAGES, PHONE_DISPLAY, questions, sugarNote, TAGLINE, WHATSAPP } from "../../shared/facts";
+import { ADDRESS, BRAND, FSSAI, HERO_SIZES, INTRO, MAKER, PAGES, PHONE_DISPLAY, sugarNote, TAGLINE, WHATSAPP } from "../../shared/facts";
+import { LIVE_HOST, pageMeta, type Meta, type Stars } from "../../shared/meta";
 import { formatRupees } from "../../shared/pricing";
-import { deliveryRule, packsOf, priceList, type Catalogue, type Pack } from "../../shared/catalogue";
+import { deliveryRule, packsOf, type Catalogue } from "../../shared/catalogue";
 import { payPath, readPayPath, UPI_ID } from "../../shared/payment";
 import { catalogue } from "./catalogue";
 import type { Env } from "./http";
 import { isAwaitingPayment } from "./orders";
 import { photoResponse } from "./photo";
 
-/** The only address search engines may list. Every other host, such as the preview, stays out. */
-const LIVE_HOST = "shree-products.com";
 export const isLive = (url: URL): boolean => url.hostname === LIVE_HOST;
 
 const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** JSON that cannot close the script element it sits in. */
 const embed = (data: unknown): string => JSON.stringify(data).replace(/</g, "\\u003c");
 
-interface Page {
+interface Page extends Meta {
   status: number;
-  title: string;
-  description: string;
   content: string;
-  data: unknown[];
-  /** Private pages are never listed, on any host. */
-  listed: boolean;
   /** Loads the hero photo early, in the size the page will choose. */
   hero?: boolean;
   /** The picture in the preview when the link is shared, instead of the usual card. */
   picture?: { address: string; type: string; about: string };
 }
 
-function organisation(origin: string) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: MAKER,
-    alternateName: BRAND,
-    url: origin,
-    logo: `${origin}/images/icon-512.png`,
-    address: { "@type": "PostalAddress", streetAddress: "Anneramnkeri, Salkod Post", addressLocality: "Honnavar", addressRegion: "Karnataka", postalCode: "581334", addressCountry: "IN" },
-    contactPoint: { "@type": "ContactPoint", telephone: "+91-78992-57995", contactType: "customer service" },
-    sameAs: [INSTAGRAM],
-  };
-}
-
-interface Stars {
-  n: number;
-  average: number;
-}
-
-const IMAGE: Record<string, string> = {
-  "dried-banana-sukeli": "banana-900.webp",
-  "dried-pineapple": "pineapple-900.webp",
-  "dried-papaya": "papaya-900.webp",
-  "dried-chikku": "chikku-pouch-800.jpg",
-};
-
-function productData(origin: string, { product: p, variant: v }: Pack, reviews: Stars | null) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: `${BRAND} ${p.name}, ${v.packLabel}`,
-    description: `${p.shortDescription} Ingredients: ${p.ingredients.toLowerCase()}.`,
-    ...(IMAGE[p.slug] && { image: `${origin}/images/${IMAGE[p.slug]}` }),
-    sku: v.sku,
-    brand: { "@type": "Brand", name: BRAND },
-    offers: {
-      "@type": "Offer",
-      url: `${origin}/fruit/${p.slug}`,
-      price: (v.pricePaise / 100).toFixed(2),
-      priceCurrency: "INR",
-      availability: `https://schema.org/${v.inStock ? "InStock" : "OutOfStock"}`,
-    },
-    // Only ever from approved reviews of delivered orders.
-    ...(reviews && reviews.n > 0 && { aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.average.toFixed(1), reviewCount: reviews.n } }),
-  };
-}
-
-const breadcrumb = (origin: string, name: string, path: string) => ({
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  itemListElement: [
-    { "@type": "ListItem", position: 1, name: "Home", item: `${origin}/` },
-    { "@type": "ListItem", position: 2, name, item: `${origin}${path}` },
-  ],
-});
-
 const contact = `<p>Order or ask on WhatsApp: <a href="https://wa.me/${WHATSAPP}">${PHONE_DISPLAY}</a></p>
 <p>${MAKER}, ${ADDRESS.join(", ")}. FSSAI No. ${FSSAI}</p>`;
 
 function home(shop: Catalogue, origin: string): Page {
   const packs = packsOf(shop);
-  const faq = questions(`${priceList(packs)}. ${deliveryRule(shop.delivery)}`);
   return {
     status: 200,
-    ...PAGES["/"]!,
-    listed: true,
+    ...pageMeta("/", shop, origin)!,
     hero: true,
-    data: [
-      organisation(origin),
-      { "@context": "https://schema.org", "@type": "WebSite", name: BRAND, url: origin },
-      { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
-    ],
     content: `<h1>${TAGLINE}</h1><p>${INTRO}</p><h2>The four fruits</h2><ul>${packs
       .map(({ product: p, variant: v }) => `<li><a href="/fruit/${escape(p.slug)}">${escape(p.name)}</a>, ${formatRupees(v.pricePaise)} for ${escape(v.packLabel)}. Ingredients: ${escape(p.ingredients)}.</li>`)
       .join("")}</ul><p>${deliveryRule(shop.delivery)}</p>${contact}`,
@@ -117,18 +48,14 @@ function fruit(shop: Catalogue, origin: string, slug: string, reviews: Stars | n
   const { product: p, variant: v } = pack;
   return {
     status: 200,
-    title: `${p.name}, ${v.packLabel} | ${BRAND}`,
-    description: `${p.shortDescription} Ingredients: ${p.ingredients.toLowerCase()}. ${formatRupees(v.pricePaise)} for ${v.packLabel}, delivered anywhere in India.`,
-    listed: true,
-    data: [productData(origin, pack, reviews), breadcrumb(origin, p.name, `/fruit/${p.slug}`)],
+    ...pageMeta(`/fruit/${p.slug}`, shop, origin, reviews)!,
     content: `<h1>${escape(p.name)}</h1><p>${escape(p.shortDescription)} ${sugarNote(p)}.</p><p>${formatRupees(v.pricePaise)} for ${escape(v.packLabel)}. ${deliveryRule(shop.delivery)}</p><p>Ingredients: ${escape(p.ingredients)}.</p><p>${escape(p.storageNote)}</p>${contact}<p><a href="/">See all four fruits</a></p>`,
   };
 }
 
 const simple = (path: string, origin: string): Page => {
-  const { title, description } = PAGES[path]!;
-  const name = title.split(" | ")[0]!;
-  return { status: 200, title, description, listed: description !== "", data: description ? [breadcrumb(origin, name, path)] : [], content: `<h1>${escape(name)}</h1><p>${escape(description || INTRO)}</p>${contact}` };
+  const meta = pageMeta(path, null, origin)!;
+  return { status: 200, ...meta, content: `<h1>${escape(meta.title.split(" | ")[0]!)}</h1><p>${escape(meta.description || INTRO)}</p>${contact}` };
 };
 
 const notFound: Page = {

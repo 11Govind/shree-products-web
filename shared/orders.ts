@@ -14,7 +14,7 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   refunded: "Refunded",
 };
 
-/** Moves the admin may make. The first one is the normal next step. */
+/** Moves the admin may make. The first one is the normal next step, except after delivery, which is the end; a refund is never a step. */
 export const NEXT_STATUSES: Record<OrderStatus, OrderStatus[]> = {
   pending: ["paid", "cancelled"],
   paid: ["processing", "shipped", "refunded", "pending"],

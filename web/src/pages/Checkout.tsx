@@ -8,7 +8,8 @@ import { MESSAGES } from "../content";
 import { count } from "../count";
 import { checkoutKey, loadDraft, loadSource, saveDraft, saveLastOrder } from "../orderStorage";
 import { LoadState, OrderLines, Problem, Totals, WhatsApp } from "../parts";
-import { Link, navigate, usePageTitle } from "../router";
+import { Link, navigate } from "../router";
+import { usePageTitle } from "../head";
 import { soldOutText, useShop } from "../shop";
 
 const FIELDS: CustomerField[] = ["name", "phone", "pincode", "addressLine1", "addressLine2", "city", "state"];
@@ -119,7 +120,10 @@ export function CheckoutPage() {
       <h1>Checkout</h1>
       <form ref={form} className="two" noValidate onSubmit={(e) => void submit(e)}>
         <div className="fields">
-          <h2 className="h-small">Your details</h2>
+          <div>
+            <h2 className="h-small">Your details</h2>
+            <p className="hint">We need everything here unless it says optional.</p>
+          </div>
           {field("name", "Full name", { autoComplete: "name", maxLength: 80 })}
           {field("phone", "Mobile number", { type: "tel", inputMode: "tel", autoComplete: "tel-national", maxLength: 24 }, "We confirm your order on WhatsApp on this number.")}
           <h2 className="h-small">Where to send it</h2>
