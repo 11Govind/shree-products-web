@@ -179,3 +179,33 @@ test("LAY-05 the header stays on one line at every width", async ({ page }) => {
     expect(await wider(page), String(width)).toBeLessThanOrEqual(0);
   }
 });
+
+test("LAY-06 the fruits and the order bar fit at every width, also with text at 200% and 20 packs", async ({ page }) => {
+  await page.goto("/");
+  const pineapple = page.getByRole("article", { name: "Dried Pineapple" });
+  await pineapple.getByRole("button").click();
+  for (let i = 1; i < 20; i++) await pineapple.getByRole("button", { name: "One more pack" }).click();
+  const tops = (selector: string) => page.locator(selector).evaluateAll((all) => new Set(all.map((e) => Math.round(e.getBoundingClientRect().top))).size);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(pineapple).toContainText("20 packs is the most per order.");
+  expect(await tops(".tile-price")).toBe(1); // the message leaves no hole in the other three
+  for (const size of ["100%", "200%"]) {
+    await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+    // Below 360 px, single words at 200% are wider than the screen.
+    for (const width of [...(size === "100%" ? [320, 340] : []), 360, 412, 560, 700, 860, 880, 900, 1000, 1200, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await wider(page), `${size} ${width}`).toBeLessThanOrEqual(0);
+      if (size === "100%" && width >= 860) for (const part of [".tile", ".tile-price"]) expect(await tops(part), `${part} ${width}`).toBe(1);
+    }
+  }
+});
+
+test("LAY-07 a phone downloads the small fruit photos, not the large ones", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  const page = await context.newPage();
+  await page.goto("/");
+  const photo = page.locator(".tile img").first();
+  await photo.scrollIntoViewIfNeeded();
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain("banana-480");
+  await context.close();
+});

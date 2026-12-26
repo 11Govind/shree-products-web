@@ -107,7 +107,7 @@ h2 + .lede { margin-top: 10px; }
 .tile h3 { font-size: clamp(1.3125rem, 2.3vw, 1.75rem); line-height: 1.05; }
 .tile h3 a { text-decoration-color: transparent; }
 .tile h3 a:hover { text-decoration-color: currentColor; }
-.tile-price { margin-top: auto; padding-top: 10px; }
+.tile-price { padding-top: 10px; }
 .tile-price strong { margin-right: 4px; font-family: var(--display); font-size: 1.625rem; font-weight: 800; line-height: 1.1; }
 .tile .btn, .tile .qty { margin-top: 12px; }
 .tile .btn { padding-inline: 10px; }
@@ -315,7 +315,7 @@ h2 + .lede { margin-top: 10px; }
 .info .tagline { margin: 32px 0 18px; font-family: var(--display); font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
 
 .orderbar { position: sticky; bottom: 0; z-index: 9; background: var(--leaf); color: #fff; border-top: 3px solid var(--sun); }
-.orderbar-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 1200px; margin-inline: auto; padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom)); }
+.orderbar-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; max-width: 1200px; margin-inline: auto; padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom)); }
 .orderbar p { line-height: 1.25; }
 .orderbar strong { font-family: var(--display); font-size: 1.125rem; }
 .orderbar .btn { flex: none; }
@@ -341,7 +341,7 @@ h2 + .lede { margin-top: 10px; }
   .tile-photo { grid-row: 1 / span 5; align-self: center; margin: 0; }
   .tile > :not(.tile-photo) { grid-column: 2; }
   .tile h3 { font-size: 1.4375rem; }
-  .tile-price { margin-top: 0; padding-top: 6px; }
+  .tile-price { padding-top: 6px; }
 }
 /* The smallest phones. */
 @media (width < 380px) {
@@ -368,8 +368,9 @@ h2 + .lede { margin-top: 10px; }
   .hero-text > p { margin-block: 20px 26px; font-size: 1.25rem; }
   .hero-photo { width: 100%; max-width: 600px; aspect-ratio: 1 / .94; margin-top: 0; }
   .fruits-head { grid-template-columns: auto auto; justify-content: space-between; align-items: end; }
-  .tray { grid-template-columns: repeat(4, 1fr); gap: 16px; }
-  .tile { padding: 22px 20px 24px; }
+  /* Four in a row, or two when the text is enlarged. */
+  .tray { grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: 16px; }
+  .tile { padding: 22px clamp(12px, 1.6vw, 20px) 24px; }
   .discovery { grid-template-columns: 5fr 6fr; align-items: center; gap: 32px; padding: 48px 52px; border-radius: 56px; }
   .discovery-photos { grid-template-columns: repeat(2, 1fr); gap: 8px 24px; }
   .discovery-photos .pic { width: 74%; }
