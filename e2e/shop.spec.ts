@@ -377,7 +377,7 @@ test("UI-32 a delivered order is reviewed, approved and then shown in the shop",
   await page.getByLabel("Your review (optional)").fill("Sweet test review");
   const pick = page.getByLabel("Add a photo");
   await pick.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a photo") });
-  await expect(page.getByRole("alert")).toContainText("This photo could not be opened.");
+  await expect(page.getByRole("alert").filter({ hasText: "This photo could not be opened." })).toBeVisible();
   await pick.setInputFiles("e2e/fixtures/photo.jpg");
   await expect(page.getByAltText("The photo you chose")).toBeVisible();
   await page.getByRole("button", { name: "Remove photo" }).click();
@@ -598,4 +598,36 @@ test("UI-44 the owner turns a fruit off and on, and the shop follows", async ({ 
   }
   await page.goto("/");
   await expect(add(page, "Pineapple")).toBeVisible();
+});
+
+test("UI-45 the owner adds a parcel photo, sends it on WhatsApp, and the customer sees it", async ({ page, request, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json();
+  for (const [from, to] of [["pending", "paid"], ["paid", "shipped"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await page.goto("/admin");
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await page.goto(`/admin/orders/${o.code}`);
+  const message = async () => new URL((await page.getByRole("link", { name: "Message on WhatsApp" }).getAttribute("href"))!).searchParams.get("text");
+  expect(await message()).toBe(`Hello Test, this is Shree Products. Order ${o.code} has been sent by India Post.`); // the photo is optional
+
+  await page.getByLabel("Private note").fill("typed first");
+  await page.getByLabel("Add a photo").setInputFiles("e2e/fixtures/photo.jpg");
+  await expect(page.getByRole("status")).toHaveText("Photo saved. Message on WhatsApp now includes it.");
+  await expect(page.getByLabel("Private note")).toHaveValue("typed first");
+  const link = /Photo of your parcel: (http\S+\/parcel\/[0-9a-f]{32})$/.exec((await message())!)![1]!;
+  await page.getByRole("button", { name: "Copy photo to paste in WhatsApp" }).click();
+  await expect(page.getByRole("status")).toContainText("Photo copied.");
+  expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain("image/png");
+
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Your parcel" })).toBeVisible();
+  const shown = page.getByAltText("Your packed parcel");
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1000);
+  await page.goto(`/track?order=${o.code}`);
+  await page.getByLabel("Mobile number used for the order").fill("9876543210");
+  await page.getByRole("button", { name: "Find my order" }).click();
+  await expect(shown).toBeVisible();
 });

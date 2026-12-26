@@ -3,6 +3,8 @@
 // such as the place where a phone took the picture.
 
 export const MAX_PHOTO_BYTES = 300 * 1024;
+/** A request with one photo as base64, and a little text. */
+export const MAX_PHOTO_BODY = MAX_PHOTO_BYTES * 1.4 + 8192;
 const MAX_SIDE = 2000;
 
 export function decode(base64: string): Uint8Array {

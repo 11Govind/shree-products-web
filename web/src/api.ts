@@ -76,6 +76,8 @@ export interface Tracking {
   city: string;
   pincode: string;
   trackingNumber: string | null;
+  /** The secret part of the address of the parcel photo. */
+  parcelPhoto: string | null;
   closedAt: string | null;
   steps: Array<{ step: TrackStep; done: boolean; at: string | null }>;
   /** Fruits in a delivered order, for reviews. */

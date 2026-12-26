@@ -3,7 +3,7 @@
 
 import { canMove, checkCustomer, isOrderStatus, ORDER_STATUSES, type OrderStatus } from "../../shared/orders";
 import { formatRupees } from "../../shared/pricing";
-import { photoResponse } from "./photo";
+import { cleanPhoto, MAX_PHOTO_BODY, photoResponse } from "./photo";
 import { clearHits, countHit, hex, HttpError, json, readJson, sha256, type Env } from "./http";
 import { orderLines } from "./orders";
 
@@ -136,15 +136,16 @@ async function findOrder(env: Env, code: string): Promise<AdminOrder> {
 
 export async function getOrder(_request: Request, env: Env, code: string): Promise<Response> {
   const { id, ...order } = await findOrder(env, code);
-  const [lines, history] = await Promise.all([
+  const [lines, parcel, history] = await Promise.all([
     orderLines(env, id),
+    env.DB.prepare("SELECT token FROM parcel_photos WHERE order_id = ?1").bind(id).first<{ token: string }>(),
     env.DB.prepare(
       'SELECT from_status AS "from", to_status AS "to", note, actor, at FROM order_status_history WHERE order_id = ?1 ORDER BY at DESC, rowid DESC',
     )
       .bind(id)
       .all(),
   ]);
-  return json({ ...order, lines, history: history.results });
+  return json({ ...order, lines, parcelPhoto: parcel?.token ?? null, history: history.results });
 }
 
 interface Details {
@@ -277,9 +278,37 @@ export async function removeDetails(request: Request, env: Env, code: string): P
     env.DB.prepare(
       "DELETE FROM review_photos WHERE review_id IN (SELECT r.id FROM reviews r JOIN orders o ON o.id = r.order_id WHERE o.id = ?1 AND o.details_removed_at IS NOT NULL)",
     ).bind(order.id),
+    env.DB.prepare("DELETE FROM parcel_photos WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
     env.DB.prepare("UPDATE reviews SET first_name = 'Customer' WHERE order_id = (SELECT id FROM orders WHERE id = ?1 AND details_removed_at IS NOT NULL)").bind(order.id),
   ]);
   if (updated?.meta.changes !== 1) throw new HttpError(409, "Details can be removed once an order is delivered, cancelled or refunded.");
+  return getOrder(request, env, code);
+}
+
+/** Adds, replaces or removes the photo of the packed parcel. A new photo gets a new link; the old one stops working. */
+export async function setParcelPhoto(request: Request, env: Env, code: string): Promise<Response> {
+  const { photo } = await readJson(request, MAX_PHOTO_BODY);
+  const order = await findOrder(env, code);
+  const clean = typeof photo === "string" ? cleanPhoto(photo) : null;
+  if (photo !== null && !clean) throw new HttpError(400, "That photo cannot be used. Please choose another.");
+  const note = (text: string) =>
+    env.DB.prepare(
+      `INSERT INTO order_status_history (id, order_id, from_status, to_status, note, actor)
+       SELECT ?1, id, status, status, ?2, 'admin' FROM orders WHERE id = ?3 AND changes() > 0`,
+    ).bind(crypto.randomUUID(), text, order.id);
+  const [changed] = await env.DB.batch(
+    clean
+      ? [
+          env.DB.prepare(
+            `INSERT INTO parcel_photos (order_id, token, jpeg)
+             SELECT id, ?2, ?3 FROM orders WHERE id = ?1 AND status IN ('paid', 'processing', 'shipped', 'delivered') AND details_removed_at IS NULL
+             ON CONFLICT (order_id) DO UPDATE SET token = excluded.token, jpeg = excluded.jpeg, created_at = ${NOW}`,
+          ).bind(order.id, hex(crypto.getRandomValues(new Uint8Array(16))), clean),
+          note("Parcel photo added"),
+        ]
+      : [env.DB.prepare("DELETE FROM parcel_photos WHERE order_id = ?1").bind(order.id), note("Parcel photo removed")],
+  );
+  if (clean && changed?.meta.changes !== 1) throw new HttpError(409, "A parcel photo can be added once the order is paid.");
   return getOrder(request, env, code);
 }
 

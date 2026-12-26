@@ -4,8 +4,7 @@ import type { OrderStatus, TrackStep } from "../../../shared/orders";
 import { formatRupees } from "../../../shared/pricing";
 import { ApiError, cancelOrder, sendReview, trackOrder, type Tracking } from "../api";
 import { MESSAGES } from "../content";
-import { OrderCode, OrderLines, Problem, WhatsApp } from "../parts";
-import { shrinkPhoto } from "../photo";
+import { OrderCode, OrderLines, PhotoPicker, Problem, WhatsApp } from "../parts";
 import { usePageTitle } from "../router";
 
 const STEP_TEXT: Record<TrackStep, string> = {
@@ -123,6 +122,7 @@ function Status({ found, phone, update }: { found: Tracking; phone: string; upda
           ))}
         </ol>
       )}
+      {found.parcelPhoto && <img className="parcel-photo" src={`/parcel/${found.parcelPhoto}.jpg`} alt="Your packed parcel" loading="lazy" />}
       {found.trackingNumber && (
         <p>
           India Post tracking number <strong className="num">{found.trackingNumber}</strong>
@@ -214,23 +214,11 @@ function Reviews({ found, phone, update }: { found: Tracking; phone: string; upd
   const [firstName, setFirstName] = useState("");
   const [photo, setPhoto] = useState("");
   const [opening, setOpening] = useState(false);
-  const add = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState("");
   const [thanks, setThanks] = useState("");
   const [busy, setBusy] = useState(false);
   const current = left.find((p) => p.slug === slug) ?? left[0];
 
-  const choose = async (file: File | undefined) => {
-    if (!file) return;
-    setProblem("");
-    setOpening(true);
-    try {
-      setPhoto(await shrinkPhoto(file));
-    } catch {
-      setProblem("This photo could not be opened. Please try another one, or a screenshot of it.");
-    }
-    setOpening(false);
-  };
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (busy || !current) return;
@@ -279,40 +267,7 @@ function Reviews({ found, phone, update }: { found: Tracking; phone: string; upd
             <label htmlFor="r-text">Your review (optional)</label>
             <textarea id="r-text" rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
-          <div className="field">
-            <p id="r-photo-hint" className="hint">
-              You can add one photo of the fruit. Please leave out faces and addresses.
-            </p>
-            <div className="add-photo">
-              {photo && <img src={photo} alt="The photo you chose" width={88} height={88} />}
-              <label className="btn btn-small btn-line">
-                {opening ? "Opening…" : photo ? "Change the photo" : "Add a photo"}
-                <input
-                  ref={add}
-                  type="file"
-                  className="sr"
-                  accept="image/*"
-                  aria-describedby="r-photo-hint"
-                  onChange={(e) => {
-                    void choose(e.target.files?.[0]);
-                    e.target.value = ""; // so the same photo can be chosen again
-                  }}
-                />
-              </label>
-              {photo && (
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => {
-                    setPhoto("");
-                    add.current?.focus();
-                  }}
-                >
-                  Remove photo
-                </button>
-              )}
-            </div>
-          </div>
+          <PhotoPicker photo={photo} hint="You can add one photo of the fruit. Please leave out faces and addresses." onChange={setPhoto} onOpening={setOpening} />
           <div className="field">
             <label htmlFor="r-name">First name, shown with your review</label>
             <input id="r-name" value={firstName} maxLength={40} required autoComplete="given-name" onChange={(e) => setFirstName(e.target.value)} />

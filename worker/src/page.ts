@@ -7,6 +7,7 @@ import { formatRupees } from "../../shared/pricing";
 import { deliveryRule, packsOf, priceList, type Catalogue, type Pack } from "../../shared/catalogue";
 import { catalogue } from "./catalogue";
 import type { Env } from "./http";
+import { photoResponse } from "./photo";
 
 /** The only address search engines may list. Every other host, such as the preview, stays out. */
 const LIVE_HOST = "shree-products.com";
@@ -26,6 +27,8 @@ interface Page {
   listed: boolean;
   /** Loads the hero photo early, in the size the page will choose. */
   hero?: boolean;
+  /** The picture in the preview when the link is shared, instead of the usual card. */
+  picture?: string;
 }
 
 function organisation(origin: string) {
@@ -135,6 +138,15 @@ const notFound: Page = {
   content: `<h1>We can't find that page.</h1><p><a href="/">See the four fruits</a></p>${contact}`,
 };
 
+/** The photo itself. Anyone with the link can see it, so the link is long and random. */
+export async function parcelPhoto(env: Env, token: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT jpeg FROM parcel_photos WHERE token = ?1").bind(token).first<{ jpeg: string }>();
+  if (!row) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  const response = photoResponse(row.jpeg, "private, max-age=3600");
+  response.headers.set("x-robots-tag", "noindex");
+  return response;
+}
+
 async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
   const path = url.pathname.replace(/(.)\/+$/, "$1");
   if (path === "/") return home(shop, url.origin);
@@ -151,6 +163,11 @@ async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
       .bind(slug)
       .first<Stars>();
     return fruit(shop, url.origin, slug, reviews) ?? notFound;
+  }
+  const token = /^\/parcel\/([0-9a-f]{32})$/.exec(path)?.[1];
+  if (token && (await env.DB.prepare("SELECT 1 FROM parcel_photos WHERE token = ?1").bind(token).first())) {
+    const picture = `${url.origin}/parcel/${token}.jpg`;
+    return { status: 200, title: `Your parcel | ${BRAND}`, description: "Packed for you in Honnavar.", listed: false, data: [], picture, content: `<h1>Your parcel</h1><p><img src="${picture}" alt="Your packed parcel"></p>${contact}` };
   }
   return notFound;
 }
@@ -180,10 +197,14 @@ export async function renderPage(request: Request, env: Env, url: URL): Promise<
     meta("og:title", page.title),
     meta("og:description", description),
     meta("og:url", address),
-    meta("og:image", `${url.origin}/images/share-card.jpg`),
-    meta("og:image:width", "1200"),
-    meta("og:image:height", "630"),
-    meta("og:image:alt", `${BRAND}. ${TAGLINE}`),
+    ...(page.picture
+      ? [meta("og:image", page.picture), meta("og:image:type", "image/jpeg"), meta("og:image:alt", "Your packed parcel")]
+      : [
+          meta("og:image", `${url.origin}/images/share-card.jpg`),
+          meta("og:image:width", "1200"),
+          meta("og:image:height", "630"),
+          meta("og:image:alt", `${BRAND}. ${TAGLINE}`),
+        ]),
     meta("twitter:card", "summary_large_image"),
     ...(page.hero
       ? [`<link rel="preload" as="image" type="image/avif" imagesrcset="/images/papaya-480.avif 480w, /images/papaya-900.avif 900w" imagesizes="${HERO_SIZES}" fetchpriority="high">`]

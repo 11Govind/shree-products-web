@@ -7,7 +7,7 @@ import { listProducts } from "./catalogue";
 import { countEvent } from "./counts";
 import { HttpError, json, type Env } from "./http";
 import { addReview, cancelOrder, listReviews, placeOrder, reviewPhoto, trackOrder } from "./orders";
-import { renderPage, robots, sitemap } from "./page";
+import { parcelPhoto, renderPage, robots, sitemap } from "./page";
 
 // Pages are sent by this Worker. web/public/_headers covers the static files.
 const PAGE_HEADERS: Record<string, string> = {
@@ -51,6 +51,7 @@ const ROUTES: Array<[RegExp, Record<string, Handler>]> = [
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})$/, { GET: admin.guard(admin.getOrder), PATCH: admin.guard(admin.editOrder) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/status$/, { POST: admin.guard(admin.moveOrder) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/customer$/, { PATCH: admin.guard(admin.editCustomer) }],
+  [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/photo$/, { PUT: admin.guard(admin.setParcelPhoto) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/confirm$/, { POST: admin.guard(admin.confirmOrder) }],
   [/^\/api\/admin\/orders\/([A-Z0-9-]{1,20})\/remove-details$/, { POST: admin.guard(admin.removeDetails) }],
   [/^\/api\/admin\/reviews$/, { GET: admin.guard(admin.listAllReviews) }],
@@ -73,6 +74,8 @@ async function handlePage(request: Request, env: Env, url: URL): Promise<Respons
   if (url.pathname === "/robots.txt") return robots(url);
   if (url.pathname === "/sitemap.xml") return sitemap(env, url);
   if (url.pathname === "/index.html") return Response.redirect(new URL("/", url).href, 301);
+  const parcel = /^\/parcel\/([0-9a-f]{32})\.jpg$/.exec(url.pathname)?.[1];
+  if (parcel) return parcelPhoto(env, parcel);
   if (LOOKS_LIKE_FILE.test(url.pathname)) {
     const file = await env.ASSETS.fetch(request);
     return file.status === 404 ? new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;

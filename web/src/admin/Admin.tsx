@@ -5,7 +5,8 @@ import { NEXT_STATUSES, ORDER_STATUSES, STATUS_LABEL, statusName, waLink, type O
 import { formatRupees } from "../../../shared/pricing";
 import { api, ApiError } from "../api";
 import { BrandMark } from "../BrandMark";
-import { OrderLines, Problem } from "../parts";
+import { OrderLines, PhotoPicker, Problem } from "../parts";
+import { copyPicture } from "../photo";
 import { Link, navigate, usePageTitle } from "../router";
 import { EditCustomer } from "./EditCustomer";
 import { Numbers, ReviewsAdmin } from "./More";
@@ -32,6 +33,7 @@ interface OrderList {
 export interface OrderDetail extends Omit<OrderSummary, "packs" | "confirmed"> {
   confirmedAt: string | null;
   detailsRemovedAt: string | null;
+  parcelPhoto: string | null;
   addressLine1: string;
   addressLine2: string;
   state: string;
@@ -305,6 +307,8 @@ function customerMessage(o: OrderDetail): string {
   const hello = `Hello ${o.name.split(" ")[0]}, this is Shree Products.`;
   const total = formatRupees(o.totalPaise);
   const items = o.lines.map((l) => `${l.quantity} x ${l.name} (${l.packLabel})`).join(", ");
+  // WhatsApp turns the first link in a message into a preview with the picture.
+  const photo = o.parcelPhoto ? `\n\nPhoto of your parcel: ${location.origin}/parcel/${o.parcelPhoto}` : "";
   switch (o.status) {
     case "pending":
       return o.confirmedAt
@@ -312,9 +316,11 @@ function customerMessage(o: OrderDetail): string {
         : `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.`;
     case "paid":
     case "processing":
-      return `${hello} We have received ${total} for order ${o.code}. We are packing it now.`;
+      return `${hello} We have received ${total} for order ${o.code}. We are packing it now.${photo}`;
     case "shipped":
-      return `${hello} Order ${o.code} has been sent by India Post.${o.trackingNumber ? ` Tracking number: ${o.trackingNumber}.` : ""}`;
+      return `${hello} Order ${o.code} has been sent by India Post.${o.trackingNumber ? ` Tracking number: ${o.trackingNumber}.` : ""}${photo}`;
+    case "delivered":
+      return `${hello} Order ${o.code} has been delivered. We hope you enjoy the fruit.${photo}`;
     default:
       return `${hello} This is about order ${o.code}.`;
   }
@@ -365,6 +371,28 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
   const removeDetails = () => {
     if (!window.confirm(`Remove the name, phone and address from ${order.code}? This cannot be undone.`)) return;
     void run(() => api(`/api/admin/orders/${code}/remove-details`, { method: "POST", body: {} }), "Customer details removed.");
+  };
+  const savePhoto = async (photo: string) => {
+    setBusy(true);
+    setProblem("");
+    setSaved("");
+    try {
+      // Only the order is replaced: details typed above stay as they are.
+      setOrder(await api<OrderDetail>(`/api/admin/orders/${code}/photo`, { method: "PUT", body: { photo: photo.split(",")[1] ?? null } }));
+      setSaved(photo ? "Photo saved. Message on WhatsApp now includes it." : "Photo removed. Its link no longer works.");
+    } catch (error) {
+      if (!signedOut(error)) setProblem(reason(error));
+    }
+    setBusy(false);
+  };
+  const copyPhoto = async () => {
+    setProblem("");
+    try {
+      await copyPicture(`/parcel/${order.parcelPhoto}.jpg`);
+      setSaved("Photo copied. Click in the WhatsApp chat and paste.");
+    } catch {
+      setProblem("This browser could not copy the photo. The link in the message still shows it.");
+    }
   };
   const isNew = order.status === "pending" && order.confirmedAt === null;
   const save = (event: FormEvent) => {
@@ -484,6 +512,22 @@ function Detail({ code, signedOut }: { code: string; signedOut: SignedOut }) {
               Save details
             </button>
           </form>
+          {!order.detailsRemovedAt && ["paid", "processing", "shipped", "delivered"].includes(order.status) && (
+            <div className="ad-parcel">
+              <h3>Photo of the parcel (optional)</h3>
+              <PhotoPicker
+                photo={order.parcelPhoto ? `/parcel/${order.parcelPhoto}.jpg` : ""}
+                hint="It goes into the WhatsApp message as a link, and shows on the customer's tracking page. Leave out the address label."
+                busy={busy}
+                onChange={(photo) => void savePhoto(photo)}
+              />
+              {order.parcelPhoto && "ClipboardItem" in window && (
+                <button type="button" className="ad-btn" disabled={busy} onClick={() => void copyPhoto()}>
+                  Copy photo to paste in WhatsApp
+                </button>
+              )}
+            </div>
+          )}
           <div className="ad-actions">
             {isNew && (
               <button type="button" disabled={busy} className="btn btn-wide" onClick={() => void confirmOrder()}>

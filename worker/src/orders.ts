@@ -5,7 +5,7 @@ import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLi
 import type { Quote } from "../../shared/pricing";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
-import { cleanPhoto, MAX_PHOTO_BYTES, photoResponse } from "./photo";
+import { cleanPhoto, MAX_PHOTO_BODY, photoResponse } from "./photo";
 import { parseWantedPacks, type WantedPack } from "./validate";
 
 const PLACE_LIMIT = { name: "order", max: 30, windowSeconds: 3600 };
@@ -228,6 +228,7 @@ async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown
   const times = new Map<string, string | null>(history.results.map((r) => [r.status, r.at]));
   times.set("placed", row.created_at);
   times.set("confirmed", row.confirmed_at);
+  const parcel = await env.DB.prepare("SELECT token FROM parcel_photos WHERE order_id = ?1").bind(row.id).first<{ token: string }>();
   const closed = row.status === "cancelled" || row.status === "refunded";
   const reached = row.status === "pending" ? (row.confirmed_at ? 1 : 0) : TRACK_STEPS.indexOf(row.status as TrackStep);
   return {
@@ -237,6 +238,7 @@ async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown
     city: row.city,
     pincode: row.pincode,
     trackingNumber: row.tracking_number,
+    parcelPhoto: parcel?.token ?? null,
     closedAt: closed ? (times.get(row.status) ?? null) : null,
     steps: TRACK_STEPS.map((step, i) => ({ step, done: i <= reached, at: i <= reached ? (times.get(step) ?? null) : null })),
     reviewable: (items?.results ?? []).map((p) => ({ ...p, reviewed: p.reviewed === 1 })),
@@ -278,7 +280,7 @@ const plain = (value: unknown, max: number): string =>
 /** Only someone holding a delivered order can review, once per fruit. Shown after the owner approves it. */
 export async function addReview(request: Request, env: Env): Promise<Response> {
   await countHit(request, env, TRACK_LIMIT);
-  const body = await readJson(request, MAX_PHOTO_BYTES * 1.4 + 8192);
+  const body = await readJson(request, MAX_PHOTO_BODY);
   const row = await findByCodeAndPhone(env, body);
   if (row.status !== "delivered") throw new HttpError(409, "You can review an order once it has been delivered.");
   const { rating } = body;

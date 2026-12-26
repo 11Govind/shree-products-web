@@ -21,3 +21,16 @@ export async function shrinkPhoto(file: File): Promise<string> {
   }
   throw new Error("too large");
 }
+
+/** Puts a picture on the clipboard, ready to paste into a chat. */
+export async function copyPicture(address: string): Promise<void> {
+  const png = async () => {
+    const picture = await createImageBitmap(await (await fetch(address)).blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    canvas.getContext("2d")?.drawImage(picture, 0, 0);
+    return new Promise<Blob>((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("no picture"))), "image/png"));
+  };
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]);
+}

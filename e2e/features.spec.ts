@@ -212,3 +212,42 @@ test("REV-02 a review photo is private until approved, has no location in it, an
   await request.post(`/api/admin/orders/${o.code}/remove-details`, { headers, data: {} });
   expect((await request.get(`/api/admin/reviews/${second}/photo`, { headers })).status()).toBe(404);
 });
+
+test("PAR-01 a parcel photo has a private link that stops working when it is replaced or removed", async ({ request }) => {
+  const headers = await signIn(request);
+  const photo = readFileSync("e2e/fixtures/small-with-location.jpg").toString("base64");
+  const { order: o } = await (await order(request)).json();
+  const put = (value: unknown) => request.put(`/api/admin/orders/${o.code}/photo`, { headers, data: { photo: value } });
+  expect((await put(photo)).status()).toBe(409); // not paid yet
+  await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "pending", to: "paid" } });
+  expect((await put(Buffer.from("<svg/>").toString("base64"))).status()).toBe(400);
+  expect((await put(undefined)).status()).toBe(400);
+
+  const first = (await (await put(photo)).json()).parcelPhoto;
+  expect(first).toMatch(/^[0-9a-f]{32}$/);
+  const picture = await request.get(`/parcel/${first}.jpg`);
+  expect(picture.headers()["content-type"]).toBe("image/jpeg");
+  expect(picture.headers()["x-robots-tag"]).toBe("noindex");
+  expect((await picture.body()).toString("latin1")).not.toMatch(/Exif|TestPhoneMaker/);
+  const html = await (await request.get(`/parcel/${first}`)).text();
+  expect(html).toMatch(new RegExp(`property="og:image" content="[^"]*/parcel/${first}.jpg"`));
+  for (const secret of [o.code, customer.name, customer.addressLine1, "98765"]) expect(html).not.toContain(secret);
+  const seen = await (await request.post("/api/orders/track", { data: { code: o.code, ...track } })).json();
+  expect(seen.parcelPhoto).toBe(first);
+
+  const second = (await (await put(photo)).json()).parcelPhoto;
+  expect(second).not.toBe(first);
+  expect((await request.get(`/parcel/${first}.jpg`)).status()).toBe(404);
+  expect((await request.get(`/parcel/${first}`)).status()).toBe(404);
+  const after = await (await put(null)).json();
+  expect(after.parcelPhoto).toBeNull();
+  expect(after.history.slice(0, 3).map((h: { note: string }) => h.note)).toEqual(["Parcel photo removed", "Parcel photo added", "Parcel photo added"]);
+  expect((await request.get(`/parcel/${second}.jpg`)).status()).toBe(404);
+
+  // Removing the customer's details removes the photo too.
+  const third = (await (await put(photo)).json()).parcelPhoto;
+  for (const [from, to] of [["paid", "shipped"], ["shipped", "delivered"]]) await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from, to } });
+  await request.post(`/api/admin/orders/${o.code}/remove-details`, { headers, data: {} });
+  expect((await request.get(`/parcel/${third}.jpg`)).status()).toBe(404);
+  expect((await put(photo)).status()).toBe(409);
+});

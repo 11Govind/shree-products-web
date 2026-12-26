@@ -1,11 +1,12 @@
 // Pieces used on more than one page.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ADDRESS, BRAND, FSSAI, INSTAGRAM, KANNADA, MAKER, PHONE_DISPLAY, sugarNote, WHATSAPP } from "../../shared/facts";
 import type { Pack, Product } from "../../shared/catalogue";
 import { formatRupees, MAX_QUANTITY_PER_LINE, type Quote } from "../../shared/pricing";
 import { waLink, type OrderLine, type Review } from "../../shared/orders";
 import { BrandMark } from "./BrandMark";
 import { MESSAGES, PHOTOS, STEPS, type Photo } from "./content";
+import { shrinkPhoto } from "./photo";
 import { Link } from "./router";
 import { packCount, useShop } from "./shop";
 
@@ -155,6 +156,68 @@ export function DiscoveryPack() {
         ))}
       </div>
     </section>
+  );
+}
+
+/** Chooses one photo and makes it small. `photo` is shown beside the buttons; onChange("") means removed. */
+export function PhotoPicker({ photo, hint, busy = false, onChange, onOpening }: { photo: string; hint: string; busy?: boolean; onChange: (photo: string) => void; onOpening?: (opening: boolean) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const [opening, setOpening] = useState(false);
+  const [problem, setProblem] = useState("");
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    const working = (now: boolean) => {
+      setOpening(now);
+      onOpening?.(now);
+    };
+    setProblem("");
+    working(true);
+    try {
+      onChange(await shrinkPhoto(file));
+    } catch {
+      setProblem("This photo could not be opened. Please try another one, or a screenshot of it.");
+    }
+    working(false);
+  };
+  return (
+    <div className="field">
+      <p id={id} className="hint">
+        {hint}
+      </p>
+      <div className="add-photo">
+        {photo && <img src={photo} alt="The photo you chose" width={88} height={88} />}
+        <label className="btn btn-small btn-line">
+          {opening ? "Opening…" : photo ? "Change the photo" : "Add a photo"}
+          <input
+            ref={input}
+            type="file"
+            className="sr"
+            accept="image/*"
+            aria-describedby={id}
+            disabled={busy || opening}
+            onChange={(e) => {
+              void choose(e.target.files?.[0]);
+              e.target.value = ""; // so the same photo can be chosen again
+            }}
+          />
+        </label>
+        {photo && (
+          <button
+            type="button"
+            className="text-link"
+            disabled={busy}
+            onClick={() => {
+              onChange("");
+              input.current?.focus();
+            }}
+          >
+            Remove photo
+          </button>
+        )}
+      </div>
+      <Problem>{problem}</Problem>
+    </div>
   );
 }
 

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { AboutPage, PrivacyPage, RefundsPage, ShippingPage, TermsPage } from "./pages/Info";
+import { ParcelPage } from "./pages/Parcel";
 import { rememberSource } from "./orderStorage";
 import { CartPage } from "./pages/Cart";
 import { CheckoutPage } from "./pages/Checkout";
@@ -31,6 +32,8 @@ function page(path: string) {
   if (fruit) return <ProductPage key={fruit[1]} slug={fruit[1]!} />;
   const order = /^\/order\/([A-Z0-9-]+)$/.exec(path);
   if (order) return <ConfirmationPage key={order[1]} code={order[1]!} />;
+  const parcel = /^\/parcel\/([0-9a-f]{32})$/.exec(path);
+  if (parcel) return <ParcelPage key={parcel[1]} token={parcel[1]!} />;
   return <NotFound />;
 }
 
