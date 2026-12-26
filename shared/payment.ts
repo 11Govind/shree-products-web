@@ -1,6 +1,6 @@
-// Paying by UPI: one page per order, with a code to scan. The page reads the
-// order number and amount from its own address and looks nothing up. The UPI ID
-// is fixed here, so a changed address can never send money to anyone else.
+// Paying by UPI: one page per order, with a code to scan. The order number and
+// amount are in its address, and the Worker shows it only while that order waits
+// for exactly that amount. The UPI ID is fixed here, never read from an address.
 import { MAKER } from "./facts";
 
 /** A made-up ID until the owner gives the real one. No bank uses "@dummy", so nothing can be paid to it. */

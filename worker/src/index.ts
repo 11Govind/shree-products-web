@@ -80,7 +80,7 @@ async function handlePage(request: Request, env: Env, url: URL): Promise<Respons
   if (photo) return orderPhoto(env, photo);
   const path = tidyPath(url.pathname);
   const payment = readPayPath(path.replace(/\.png$/, ""));
-  if (payment && url.pathname.endsWith(".png")) return qrResponse(payment);
+  if (payment && url.pathname.endsWith(".png")) return qrResponse(env, payment);
   if (!payment && LOOKS_LIKE_FILE.test(url.pathname)) {
     const file = await env.ASSETS.fetch(request);
     return file.status === 404 ? new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;

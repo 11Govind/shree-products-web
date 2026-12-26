@@ -8,6 +8,7 @@ import { deliveryRule, packsOf, priceList, type Catalogue, type Pack } from "../
 import { payPath, readPayPath, UPI_ID } from "../../shared/payment";
 import { catalogue } from "./catalogue";
 import type { Env } from "./http";
+import { isAwaitingPayment } from "./orders";
 import { photoResponse } from "./photo";
 
 /** The only address search engines may list. Every other host, such as the preview, stays out. */
@@ -171,7 +172,7 @@ async function resolve(env: Env, url: URL, shop: Catalogue): Promise<Page> {
     return { status: 200, title: `Your order | ${BRAND}`, description: "A photo from us in Honnavar.", listed: false, data: [], picture: { address: picture, type: "image/jpeg", about: "Your order" }, content: `<h1>Your order</h1><p><img src="${picture}" alt="Your order"></p>${contact}` };
   }
   const payment = readPayPath(path);
-  if (payment) {
+  if (payment && (await isAwaitingPayment(env, payment))) {
     const total = formatRupees(payment.amountPaise);
     const picture = `${url.origin}${payPath(payment)}.png`;
     return {

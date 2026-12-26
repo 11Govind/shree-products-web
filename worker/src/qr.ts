@@ -1,6 +1,8 @@
 // The code to scan, as a PNG: WhatsApp does not show SVG pictures in a preview.
 import { encode } from "uqr";
 import { upiLink, type Payment } from "../../shared/payment";
+import type { Env } from "./http";
+import { isAwaitingPayment } from "./orders";
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let i = 0; i < 8; i++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
@@ -35,5 +37,8 @@ export async function qrPng(payment: Payment): Promise<Uint8Array> {
   return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
-export const qrResponse = async (payment: Payment): Promise<Response> =>
-  new Response(await qrPng(payment), { headers: { "content-type": "image/png", "cache-control": "public, max-age=3600", "x-robots-tag": "noindex" } });
+export async function qrResponse(env: Env, payment: Payment): Promise<Response> {
+  if (!(await isAwaitingPayment(env, payment))) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  // Never kept: a code from before the order was paid, or with an old UPI ID, must not come back.
+  return new Response(await qrPng(payment), { headers: { "content-type": "image/png", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+}

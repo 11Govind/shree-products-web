@@ -313,7 +313,7 @@ function customerMessage(o: OrderDetail): string {
   switch (o.status) {
     case "pending":
       return o.confirmedAt
-        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}.\n\nPlease pay by UPI to: ${UPI_ID}\nOr scan the code here: ${location.origin}${payPath({ code: o.code, amountPaise: o.totalPaise })}${photo}`
+        ? `${hello} Order ${o.code} is confirmed: ${items}. The total is ${total}.\n\nPlease pay by UPI to: ${UPI_ID}\nOr open this to pay or scan the code: ${location.origin}${payPath({ code: o.code, amountPaise: o.totalPaise })}${photo}`
         : `${hello} Thank you for order ${o.code}: ${items}. The total is ${total}. Please reply to confirm and we will share the UPI details for payment.${photo}`;
     case "paid":
     case "processing":

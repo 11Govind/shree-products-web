@@ -2,6 +2,7 @@
 // sent to WhatsApp, so an order is never lost if the message is not sent.
 
 import { checkCustomer, normalisePhone, TRACK_STEPS, type Customer, type OrderLine, type OrderStatus, type Receipt, type TrackStep } from "../../shared/orders";
+import type { Payment } from "../../shared/payment";
 import type { Quote } from "../../shared/pricing";
 import { priceCart } from "./catalogue";
 import { countHit, HttpError, json, readJson, type Env } from "./http";
@@ -243,6 +244,12 @@ async function tracking(env: Env, row: OrderRow): Promise<Record<string, unknown
     steps: TRACK_STEPS.map((step, i) => ({ step, done: i <= reached, at: i <= reached ? (times.get(step) ?? null) : null })),
     reviewable: (items?.results ?? []).map((p) => ({ ...p, reviewed: p.reviewed === 1 })),
   };
+}
+
+/** Paid, cancelled, unknown and changed amounts all look the same from outside. */
+export async function isAwaitingPayment(env: Env, { code, amountPaise }: Payment): Promise<boolean> {
+  const sql = "SELECT 1 FROM orders WHERE code = ?1 AND total_paise = ?2 AND status = 'pending' AND confirmed_at IS NOT NULL";
+  return (await env.DB.prepare(sql).bind(code, amountPaise).first()) !== null;
 }
 
 /** Needs both the order code and the mobile number it was placed with. */

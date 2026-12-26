@@ -626,7 +626,7 @@ test("UI-45 the owner adds an order photo, sends it on WhatsApp, and the custome
   expect(await message()).toMatch(/for payment\.\n\nHave a look at your order: \S+$/);
   await page.getByRole("button", { name: "Confirm order" }).click();
   await expect(page.getByRole("status")).toContainText("Order confirmed.");
-  expect(await message()).toContain(`The total is ₹480.\n\nPlease pay by UPI to: shreeproducts@dummy\nOr scan the code here: ${new URL(page.url()).origin}/pay/${fresh.code}/480\n\nHave a look at your order: `);
+  expect(await message()).toContain(`The total is ₹480.\n\nPlease pay by UPI to: shreeproducts@dummy\nOr open this to pay or scan the code: ${new URL(page.url()).origin}/pay/${fresh.code}/480\n\nHave a look at your order: `);
   await page.getByRole("button", { name: "Copy photo to paste in WhatsApp" }).click();
   await expect(page.getByRole("status")).toContainText("Photo copied.");
   expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain("image/png");
@@ -667,18 +667,33 @@ test("UI-46 a review photo has time to arrive over a slow connection", async ({ 
   await expect(page.locator(".review-form").getByRole("status")).toContainText("Thank you.");
 });
 
-test("UI-47 the payment page shows the amount, a code to scan and the UPI ID", async ({ page, request }) => {
-  const picture = await request.get("/pay/SP-1226-Q7Y9/200.png");
-  expect(picture.headers()["content-type"]).toBe("image/png");
-  for (const wrong of ["/pay/SP-1226-Q7Y9/0", "/pay/SP-1226-Q7Y9/0.png", "/pay/SP-1226-Q7Y9/1e3"]) expect((await request.get(wrong)).status(), wrong).toBe(404);
-  const html = await (await request.get("/pay/sp-1226-q7y9/1249.50")).text();
-  expect(html).toMatch(/property="og:image" content="[^"]*\/pay\/SP-1226-Q7Y9\/1249\.50\.png"/);
+test("UI-47 the payment page works only while the order waits for that amount", async ({ page, request }) => {
+  const headers = await signIn(request);
+  const { order: o } = await (await order(request)).json(); // ₹480
+  const pay = `/pay/${o.code}/480`;
+  const closed = async (path: string, why: string) => {
+    for (const address of [path, `${path}.png`]) expect((await request.get(address)).status(), `${why}: ${address}`).toBe(404);
+  };
+  await closed(pay, "not confirmed yet");
+  await request.post(`/api/admin/orders/${o.code}/confirm`, { headers, data: { totalPaise: o.totalPaise } });
+  for (const path of [`/pay/${o.code}/1`, `/pay/${o.code}/0`, `/pay/${o.code}/4e2`, "/pay/SP-0101-AAAA/480"]) await closed(path, "wrong amount or order");
 
-  await page.goto("/pay/SP-1226-Q7Y9/200");
-  await expect(page.getByRole("heading", { name: "Pay ₹200 by UPI" })).toBeVisible();
+  const picture = await request.get(`${pay}.png`);
+  expect(picture.headers()["content-type"]).toBe("image/png");
+  expect(picture.headers()["cache-control"]).toBe("no-store");
+  const html = await (await request.get(`/pay/${o.code.toLowerCase()}/480.00`)).text();
+  expect(html).toContain(`${pay}.png"`);
+  await page.goto(pay);
+  await expect(page.getByRole("heading", { name: "Pay ₹480 by UPI" })).toBeVisible();
   await expect(page.getByText("This is only a test.")).toBeVisible();
   await expect(page.getByText("shreeproducts@dummy")).toBeVisible();
-  await expect.poll(() => page.getByAltText(/Code to scan/).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(600);
-  expect(await page.locator(".pay-app").getAttribute("href")).toBe("upi://pay?pa=shreeproducts@dummy&pn=Shree%20Products&am=200.00&cu=INR&tn=SP-1226-Q7Y9");
+  await expect(page.getByAltText(/Code to scan/)).toBeVisible();
+  expect(await page.locator(".pay-app").getAttribute("href")).toBe(`upi://pay?pa=shreeproducts@dummy&pn=Shree%20Products&am=480.00&cu=INR&tn=${o.code}`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await request.post(`/api/admin/orders/${o.code}/status`, { headers, data: { from: "pending", to: "paid" } });
+  await closed(pay, "already paid");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Please don't pay here" })).toBeVisible();
+  await expect(page.getByText("shreeproducts@dummy")).toHaveCount(0);
 });

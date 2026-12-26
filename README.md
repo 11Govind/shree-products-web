@@ -98,6 +98,7 @@ Secrets are never committed. Local secrets go in `.dev.vars`, which is git-ignor
 - An order can have one photo at any step (`order_photos`). It shows on the tracking page and at `/photo/<random>`, which
   the WhatsApp message links to. A new photo gets a new link. WhatsApp links cannot attach a picture, so the link shows as a preview.
 - The message for a confirmed order has the UPI ID and a link to `/pay/<order number>/<amount>`, which shows a code to scan and opens a UPI app.
+  The page works only while that order waits for that amount: not before it is confirmed, and not once it is paid or cancelled.
   The UPI ID is `UPI_ID` in `shared/payment.ts`. It is a made-up one for now, and the page says so.
 - "Remove customer details" on a finished order deletes the name, phone and address and keeps what was sold.
 - No email is sent for a new order. The owner looks at the Orders page, and customers are asked to send their order on WhatsApp.
